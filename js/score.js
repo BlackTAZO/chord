@@ -244,7 +244,7 @@
       else if (f < 0) s += text(left - 6, cy + 3, '×', 10, 'text-anchor="middle"');
       else s += `<circle cx="${left + (f - start + 0.5) * fw}" cy="${cy}" r="3.8" fill="${INK}"/>`;
     });
-    s += text(left + w / 2, 3 * sp + 16, name, 13, 'text-anchor="middle" font-weight="700"');
+    s += text(left + w / 2, 3 * sp + 19, name, 17, 'text-anchor="middle" font-weight="700"');
     return s + '</g>';
   }
 
@@ -309,35 +309,22 @@
     return out;
   }
 
-  /* 마디별 폭과, 악보 전체에서 똑같이 쓸 다이어그램 폭.
-     칸이 촘촘한 마디는 넓게 잡고, 그래도 좁으면 모든 다이어그램을 함께 줄인다 */
+  /* 마디 폭은 내용과 상관없이 한 줄의 1/4 로 고정. 다이어그램 폭도 악보 전체에서 하나로,
+     한 마디에 4개까지는 DIAG, 그보다 촘촘한 마디가 있을 때만 함께 줄인다 */
+  const MW = (PW - MX * 2 - CLEF) / PER_LINE, DIAG = 36;
   function layout(score) {
-    let size = 62; // 다이어그램 원래 폭
-    const rows = lines(score).map((ln) => {
-      const cells = ln.map(({ m, i }) => {
-        const { items, total } = parseMeasure(m.text, score.tuning);
-        const spans = []; // 다이어그램 하나가 다음 다이어그램 전까지 차지하는 칸 수
-        items.forEach((it) => {
-          if (it.type === 'chord' || it.type === 'num') spans.push(it.len); else if (spans.length) spans[spans.length - 1] += it.len;
-        });
-        const pad = { left: m.repeatStart ? 16 : 4, right: m.repeatEnd || i === score.measures.length - 1 ? 14 : 4 };
-        const weight = Math.max(2, total / 2, spans.length ? total / Math.min(...spans) : 0);
-        return { m, i, total, spans, pad, weight };
+    let size = DIAG;
+    const rows = lines(score).map((ln) => ln.map(({ m, i }, col) => {
+      const { items, total } = parseMeasure(m.text, score.tuning);
+      const pad = { left: m.repeatStart ? 16 : 4, right: m.repeatEnd || i === score.measures.length - 1 ? 14 : 4 };
+      const spans = []; // 다이어그램 하나가 다음 다이어그램 전까지 차지하는 칸 수
+      items.forEach((it) => {
+        if (it.type === 'chord' || it.type === 'num') spans.push(it.len); else if (spans.length) spans[spans.length - 1] += it.len;
       });
-      const sum = cells.reduce((a, c) => a + c.weight, 0);
-      let x = MX + CLEF;
-      cells.forEach((c) => {
-        c.x = x;
-        c.w = ((PW - MX * 2 - CLEF) * c.weight) / sum;
-        x += c.w;
-        if (c.spans.length) {
-          const unit = (c.w - c.pad.left - c.pad.right) / Math.max(c.total, 2);
-          size = Math.min(size, unit * Math.min(...c.spans) - 2);
-        }
-      });
-      return cells;
-    });
-    return { rows, size: Math.max(24, size) };
+      if (spans.length && total > 4) size = Math.min(size, ((MW - pad.left - pad.right) / total) * Math.min(...spans) - 2);
+      return { m, i, x: MX + CLEF + col * MW, w: MW, pad };
+    }));
+    return { rows, size: Math.max(18, size) };
   }
 
   /* → 페이지별 SVG 문자열 배열. sel, slot: 선택한 마디와 칸(미리보기 전용) */
@@ -362,7 +349,8 @@
       const lineH = head + diag + tech + staff + below + under + dyn + 14;
       if ((y + lineH > bottom || ln[0].m.pageBreak) && body) { pages.push(body); body = ''; y = otherTop; }
       const top = y + head + diag + tech; // 타브 첫 줄
-      for (let r = 0; r < 4; r++) body += line(MX, top + r * SP, PW - MX, top + r * SP, 0.8);
+      const right = ln[ln.length - 1].x + MW;
+      for (let r = 0; r < 4; r++) body += line(MX, top + r * SP, right, top + r * SP, 0.8);
       body += line(MX, top, MX, top + staff, 1);
       ['T', 'A', 'B'].forEach((c, k) => { body += text(MX + 17, top + 9 + k * 14, c, 13, 'text-anchor="middle" font-weight="700"'); });
       tun.strings.slice().reverse().forEach((n, r) => { body += text(MX - 6, top + r * SP + 3, n, 8, 'text-anchor="end"'); });
