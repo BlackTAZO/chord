@@ -13,7 +13,7 @@
   /* ---------- 표시 기호 ---------- */
   /* 칸에 붙는 표시: 토큰 뒤에 !코드 (예: C!d!ac). [코드, 버튼 이름] */
   const MARK_GROUPS = [
-    ['스트로크', [['d', '↓ 다운'], ['u', '↑ 업'], ['x', '✕ 뮤트(촙)'], ['pm', 'P.M. 팜뮤트'], ['ar', '아르페지오']]],
+    ['스트로크', [['d', '↓ 다운'], ['u', '↑ 업'], ['x', '✕ 뮤트'], ['pm', 'P.M.'], ['ar', '아르페지오']]],
     ['주법', [['h', 'H 해머링'], ['po', 'P 풀링'], ['sl', 'S 슬라이드'], ['tie', '타이'], ['b', '벤딩'], ['vib', '비브라토'], ['harm', '하모닉스'], ['trem', '트레몰로']]],
     ['강조', [['ac', '> 악센트'], ['st', '· 스타카토'], ['fer', '페르마타']]],
     ['손가락', [['T', 'T 엄지'], ['I', 'I 검지'], ['M', 'M 중지'], ['A', 'A 약지']]],
@@ -68,7 +68,7 @@
   }
 
   /* ---------- 마디 해석 ----------
-     한 칸 = 토큰 하나. 코드 이름(Am, Bb@3211) / "@x0x3" 숫자만(다이어그램 없음, x는 빈 줄) / "_@0003" 이름 없는 다이어그램 / "/" 같은 코드 한 번 더 / "-" 쉼표 / "." 앞 칸 늘이기 */
+     한 칸 = 토큰 하나. 코드 이름(Am, Bb@3211) / "@x0x3" 숫자만(코드 이름 없음, x는 빈 줄) / "_@0003" 이름 없는 다이어그램 / "/" 같은 코드 한 번 더 / "-" 쉼표 / "." 앞 칸 늘이기 */
   const cache = new Map();
   function defaultFrets(chord, tuning) {
     const k = tuning + ':' + chord.name;
@@ -225,7 +225,7 @@
   const text = (x, y, s, size, extra) => `<text x="${x}" y="${y}" font-size="${size}" fill="${INK}" ${extra || ''}>${esc(s)}</text>`;
 
   /* 가로형 코드 다이어그램 (위가 A줄 — 타브와 같은 방향). cx: 가운데, y: 첫 줄 */
-  function diagram(cx, y, frets, name, width) {
+  function diagram(cx, y, frets, name, width, noMuted) {
     const k = Math.min(1, width / 62);
     const used = frets.filter((f) => f > 0);
     const max = used.length ? Math.max(...used) : 0, min = used.length ? Math.min(...used) : 1;
@@ -238,7 +238,7 @@
     if (start > 1) s += text(left + fw / 2, -6, start, 9, 'text-anchor="middle"');
     const empty = frets.every((f) => f < 0); // 아직 숫자를 넣지 않은 빈 다이어그램
     frets.forEach((f, i) => {
-      if (empty) return;
+      if (empty || (noMuted && f < 0)) return; // 숫자 칸의 빈 줄은 × 없이 비워 둔다
       const cy = (3 - i) * sp;
       if (f === 0) s += `<circle cx="${left - 6}" cy="${cy}" r="2.6" fill="none" stroke="${INK}" stroke-width="0.9"/>`;
       else if (f < 0) s += text(left - 6, cy + 3, '×', 10, 'text-anchor="middle"');
@@ -376,7 +376,7 @@
         // 다이어그램 크기는 마디 안에서 가장 좁은 코드에 맞춘다
         const spans = [];
         items.forEach((it) => {
-          if (it.type === 'chord') spans.push(it.len); else if (spans.length) spans[spans.length - 1] += it.len;
+          if (it.type === 'chord' || it.type === 'num') spans.push(it.len); else if (spans.length) spans[spans.length - 1] += it.len;
         });
         const narrow = unit * (items.length === 1 ? 1 : Math.min(...spans, total)) - 2;
         let hits = '';
@@ -391,8 +391,8 @@
           const incoming = n > 0 && items[n - 1].marks.some((k) => EXCLUSIVE[1].includes(k));
           body += techMarks(it.marks, cx, nextX, top, incoming) + underMarks(it.marks, cx, top + staff + below - 2);
           if (it.type === 'rest') { body += restMark(cx, top + 8); return; }
-          if (it.type === 'chord') {
-            if (score.diagrams && it.frets) body += diagram(left + Math.min(narrow + 2, 60) / 2, y + head + 12, it.frets, it.name, narrow);
+          if (it.type === 'chord' || it.type === 'num') {
+            if (score.diagrams && it.frets) body += diagram(left + Math.min(narrow + 2, 60) / 2, y + head + 12, it.frets, it.name, narrow, it.type === 'num');
             else body += text(cx, y + head + diag - 10, it.name, 14, 'text-anchor="middle" font-weight="700"');
           }
           if (it.marks.includes('ar')) body += path(`M${cx - 11} ${top - 4} q-4 4 0 8 t0 8 t0 8 t0 8 t0 8 t0 7`);
@@ -454,7 +454,6 @@
   function drawForms() {
     const chord = T.parseChord(rootName + quality);
     const noName = $('scNoName').checked;
-    $('scChordName').textContent = chord ? chord.name : '';
     const list = chord ? T.findVoicings(chord, TUNINGS[score.tuning].key, 8) : [];
     $('scForms').innerHTML = list.length ? list.map((v, i) =>
       `<button type="button" class="sc-form" data-form="${i ? fretsToStr(v.frets) : ''}" data-frets="${fretsToStr(v.frets)}" aria-label="${esc(chord.name)} 운지 ${i + 1} 넣기"><svg viewBox="-36 -18 72 66" font-family="sans-serif">${diagram(0, 0, v.frets, noName ? '' : chord.name, 62)}</svg></button>`).join('')
@@ -486,6 +485,7 @@
     });
     const editable = !!it && it.type !== 'rest';
     $('scFrets').hidden = !editable;
+    document.querySelector('.sc-hint').textContent = editable ? '줄마다 프렛 번호를 넣으세요. 비운 줄은 치지 않습니다.' : '위에서 칸을 고르거나 "＋ 빈 다이어그램"을 누르세요.';
     document.querySelectorAll('#scFrets input').forEach((el) => {
       const s = +el.dataset.string;
       el.previousElementSibling.textContent = TUNINGS[score.tuning].strings[s];
@@ -528,7 +528,7 @@
   function stop() {
     if (timer === null) return;
     clearTimeout(timer); timer = null; mark(null);
-    $('scPlay').textContent = '▶ 처음부터'; $('scPlayHere').hidden = false;
+    $('scPlay').textContent = '▶ 재생'; $('scPlayHere').hidden = false;
   }
   function play(from) {
     const { events, length } = timeline(score, from);
@@ -603,10 +603,6 @@
     append($('scNoName').checked ? '_@' + b.dataset.frets : rootName + quality + (b.dataset.form ? '@' + b.dataset.form : ''));
   });
   $('scNoName').addEventListener('change', drawForms);
-  $('scBlankDiagram').addEventListener('click', () => {
-    if (!score.diagrams) toast('위의 "다이어그램"을 켜야 보입니다');
-    append('_@xxxx');
-  });
   $('scorePages').addEventListener('click', (e) => { const r = e.target.closest('[data-m]'); if (r) select(+r.dataset.m, +r.dataset.s || 0); });
 
   $('scPrev').addEventListener('click', () => select(Math.max(0, sel - 1)));
@@ -676,7 +672,16 @@
 
   /* 숫자 직접 수정: 선택한 칸의 타브 숫자와 다이어그램이 함께 바뀐다 */
   $('scSlots').addEventListener('click', (e) => { const b = e.target.closest('[data-slot]'); if (b) select(sel, +b.dataset.slot); });
-  $('scNum').addEventListener('click', () => append('@xxxx'));
+  const showTab = (name) => {
+    document.querySelectorAll('.sc-tabs [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.sc-editor [data-panel]').forEach((el) => { el.hidden = el.dataset.panel !== name; });
+  };
+  document.querySelector('.sc-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+  $('scNum').addEventListener('click', () => {
+    append('@xxxx');
+    showTab('num');
+    document.querySelector('#scFrets input').focus();
+  });
   document.querySelectorAll('#scFrets input').forEach((el) => {
     let fresh = true;
     el.addEventListener('focus', () => { fresh = true; el.select(); });
@@ -696,8 +701,16 @@
 
   /* 칸 표시, 스트로크 패턴, 마디 지시 */
   const options = (list, none) => `<option value="">${none}</option>` + list.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
-  $('scMarks').innerHTML = MARK_GROUPS.map(([title, list]) =>
-    `<div class="sc-slots"><span class="row-label">${title}</span>${list.map(([k, l]) => `<button type="button" data-mark="${k}">${esc(l)}</button>`).join('')}</div>`).join('');
+  // 자주 쓰는 스트로크만 바로 보이고, 나머지는 "더보기"에 둔다
+  const chips = (list) => list.map(([k, l]) => `<button type="button" data-mark="${k}">${esc(l)}</button>`).join('');
+  $('scMarks').innerHTML = `<div class="sc-slots">${chips(MARK_GROUPS[0][1])}<button type="button" id="scMore" aria-expanded="false">더보기 ▾</button></div>` +
+    `<div id="scMoreMarks" class="sc-marks" hidden>${MARK_GROUPS.slice(1).map(([title, list]) => `<div class="sc-slots"><span class="row-label">${title}</span>${chips(list)}</div>`).join('')}</div>`;
+  $('scMore').addEventListener('click', () => {
+    const open = $('scMoreMarks').hidden;
+    $('scMoreMarks').hidden = !open;
+    $('scMore').textContent = open ? '접기 ▴' : '더보기 ▾';
+    $('scMore').setAttribute('aria-expanded', open);
+  });
   $('scPattern').innerHTML = options(PATTERNS.map(([l, v]) => [v, l]), '선택…');
   $('scDyn').innerHTML = options(DYNAMICS.map((d) => [d, d]), '없음');
   $('scNav').innerHTML = options(NAVS.map((d) => [d, d]), '없음');

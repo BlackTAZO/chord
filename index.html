@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>코드 뷰어 - Chord Viewer</title>
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body class="locked">
   <header class="app-header">
@@ -198,6 +198,7 @@
       <div class="sc-row">
         <label class="bass-select">튜닝 <select id="scTuning"></select></label>
         <label class="bass-select">시작 마디 <input id="scStartNo" type="number" min="1" max="9999" inputmode="numeric"></label>
+        <label class="bass-select">빠르기 <input id="scBpm" type="number" min="40" max="240" inputmode="numeric"></label>
         <label class="check"><input type="checkbox" id="scDiagrams"> 다이어그램</label>
         <label class="check"><input type="checkbox" id="scRhythm"> 리듬</label>
       </div>
@@ -218,63 +219,62 @@
     </div>
 
     <section class="panel sc-editor admin-only">
-      <div class="sc-play">
-        <button id="scPlay" type="button" class="btn btn-play">▶ 처음부터</button>
-        <button id="scPlayHere" type="button" class="btn btn-ghost">▶ 선택 마디부터</button>
-        <label class="bass-select">빠르기 <input id="scBpm" type="number" min="40" max="240" inputmode="numeric"></label>
-      </div>
-      <div class="sc-row sc-nav">
+      <div class="sc-bar">
         <button id="scPrev" type="button" class="v-nav" aria-label="이전 마디">‹</button>
         <b id="scMeasureNo"></b>
         <button id="scNext" type="button" class="v-nav" aria-label="다음 마디">›</button>
-        <input id="scText" type="text" placeholder="예: Bb C / F C Dm F" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button id="scUndo" type="button" class="tiny-btn">↶ 되돌리기</button>
+        <button id="scPlay" type="button" class="btn btn-play">▶ 재생</button>
+        <button id="scPlayHere" type="button" class="btn btn-ghost">여기부터</button>
+        <button id="scUndo" type="button" class="tiny-btn" aria-label="되돌리기" title="되돌리기">↶</button>
+      </div>
+      <div class="sc-row">
+        <div id="scSlots" class="sc-slots"></div>
+        <button id="scNum" type="button" class="tiny-btn">＋ 빈 다이어그램</button>
+        <button id="scBack" type="button" class="tiny-btn" aria-label="마지막 칸 지우기">⌫</button>
       </div>
       <div id="scTextMsg" class="status err"></div>
-      <div class="sc-row">
-        <span class="row-label">칸</span>
-        <div id="scSlots" class="sc-slots"></div>
-        <button id="scNum" type="button" class="tiny-btn">＋ 숫자 칸</button>
+      <div class="sc-tabs" role="tablist">
+        <button type="button" data-tab="chord" class="active">코드</button>
+        <button type="button" data-tab="num">숫자</button>
+        <button type="button" data-tab="mark">주법</button>
+        <button type="button" data-tab="measure">마디</button>
       </div>
-      <div id="scFrets" class="sc-row sc-frets" title="비우면 그 줄은 치지 않습니다">
-        <span class="row-label">숫자</span>
-        <label><span>A</span><input type="text" inputmode="numeric" data-string="3" autocomplete="off"></label>
-        <label><span>E</span><input type="text" inputmode="numeric" data-string="2" autocomplete="off"></label>
-        <label><span>C</span><input type="text" inputmode="numeric" data-string="1" autocomplete="off"></label>
-        <label><span>G</span><input type="text" inputmode="numeric" data-string="0" autocomplete="off"></label>
-      </div>
-      <details class="sc-more">
-        <summary>스트로크 · 뮤트 · 주법 표시 (선택한 칸에 적용)</summary>
-        <div class="sc-row">
-          <label class="bass-select">스트로크 패턴 <select id="scPattern"></select></label>
-        </div>
-        <div id="scMarks" class="sc-marks"></div>
-      </details>
-      <details class="sc-more">
-        <summary>셈여림 · 크레셴도 · D.C./Coda · 메모 (선택한 마디)</summary>
-        <div class="sc-row">
-          <label class="bass-select">셈여림 <select id="scDyn"></select></label>
-          <label class="bass-select">크레셴도 <select id="scHairpin"><option value="">없음</option><option value="&lt;">점점 세게 &lt;</option><option value="&gt;">점점 여리게 &gt;</option></select></label>
-          <label class="bass-select">진행 <select id="scNav"></select></label>
-          <input id="scMemo" type="text" maxlength="40" placeholder="메모 (예: rit. / 전주)" autocomplete="off">
-        </div>
-      </details>
-      <div id="scRoots" class="sc-pick"></div>
-      <div id="scQuals" class="sc-pick"></div>
-      <div class="sc-row"><b id="scChordName"></b><span class="muted">운지를 누르면 선택한 마디에 들어갑니다</span></div>
-      <div class="sc-row">
+
+      <div data-panel="chord">
+        <div id="scRoots" class="sc-pick"></div>
+        <div id="scQuals" class="sc-quals"></div>
+        <div id="scForms" class="sc-forms"></div>
         <label class="check"><input type="checkbox" id="scNoName"> 코드 이름 없이 넣기</label>
-        <button id="scBlankDiagram" type="button" class="tiny-btn">＋ 빈 다이어그램</button>
       </div>
-      <div id="scForms" class="sc-forms"></div>
-      <div class="sc-row">
-        <button id="scRest" type="button" class="tiny-btn">쉼표 -</button>
-        <button id="scAgain" type="button" class="tiny-btn">한 번 더 /</button>
-        <button id="scHold" type="button" class="tiny-btn">길게 .</button>
-        <button id="scBack" type="button" class="tiny-btn">⌫ 마지막 지우기</button>
+
+      <div data-panel="num" hidden>
+        <div id="scFrets" class="sc-row sc-frets">
+          <label><span>A</span><input type="text" inputmode="numeric" data-string="3" autocomplete="off"></label>
+          <label><span>E</span><input type="text" inputmode="numeric" data-string="2" autocomplete="off"></label>
+          <label><span>C</span><input type="text" inputmode="numeric" data-string="1" autocomplete="off"></label>
+          <label><span>G</span><input type="text" inputmode="numeric" data-string="0" autocomplete="off"></label>
+        </div>
+        <p class="sc-hint">줄마다 프렛 번호를 넣으세요. 비운 줄은 치지 않습니다.</p>
       </div>
-      <details class="sc-more">
-        <summary>마디 설정 · 추가 · 삭제</summary>
+
+      <div data-panel="mark" hidden>
+        <div id="scMarks" class="sc-marks"></div>
+        <div class="sc-row">
+          <label class="bass-select">패턴 한 번에 <select id="scPattern"></select></label>
+        </div>
+      </div>
+
+      <div data-panel="measure" hidden>
+        <div class="sc-row">
+          <input id="scText" type="text" placeholder="직접 입력: Bb C / F C Dm F" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+        <div class="sc-row">
+          <button id="scRest" type="button" class="tiny-btn">쉼표</button>
+          <button id="scAgain" type="button" class="tiny-btn">한 번 더 /</button>
+          <button id="scHold" type="button" class="tiny-btn">길게</button>
+          <button id="scAddMeasure" type="button" class="tiny-btn">＋ 마디 추가</button>
+          <button id="scDelMeasure" type="button" class="tiny-btn">마디 삭제</button>
+        </div>
         <div class="sc-row">
           <label class="bass-select">구간 <input id="scSection" type="text" maxlength="8" placeholder="A, D…"></label>
           <label class="bass-select">괄호 <select id="scVolta"><option value="">없음</option><option>1.</option><option>2.</option><option>3.</option></select></label>
@@ -282,10 +282,12 @@
           <label class="check"><input type="checkbox" id="scRepeatEnd"> 도돌이 끝</label>
         </div>
         <div class="sc-row">
-          <button id="scAddMeasure" type="button" class="btn btn-ghost">＋ 뒤에 마디 추가</button>
-          <button id="scDelMeasure" type="button" class="btn btn-danger">마디 삭제</button>
+          <label class="bass-select">셈여림 <select id="scDyn"></select></label>
+          <label class="bass-select">크레셴도 <select id="scHairpin"><option value="">없음</option><option value="&lt;">점점 세게 &lt;</option><option value="&gt;">점점 여리게 &gt;</option></select></label>
+          <label class="bass-select">진행 <select id="scNav"></select></label>
+          <input id="scMemo" type="text" maxlength="40" placeholder="메모 (예: rit.)" autocomplete="off">
         </div>
-      </details>
+      </div>
     </section>
   </main>
 
@@ -361,17 +363,17 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/vexflow@3.0.9/releases/vexflow-min.js"></script>
-  <script src="js/theory.js?v=9"></script>
-  <script src="js/audio.js?v=9"></script>
-  <script src="js/render.js?v=9"></script>
-  <script src="js/importer.js?v=9"></script>
-  <script src="js/presets.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
-  <script src="js/extras.js?v=9"></script>
-  <script src="js/strum.js?v=9"></script>
-  <script src="js/pdf.js?v=9"></script>
-  <script src="js/score.js?v=9"></script>
-  <script src="js/lock-config.js?v=9"></script>
-  <script src="js/lock.js?v=9"></script>
+  <script src="js/theory.js?v=11"></script>
+  <script src="js/audio.js?v=11"></script>
+  <script src="js/render.js?v=11"></script>
+  <script src="js/importer.js?v=11"></script>
+  <script src="js/presets.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
+  <script src="js/extras.js?v=11"></script>
+  <script src="js/strum.js?v=11"></script>
+  <script src="js/pdf.js?v=11"></script>
+  <script src="js/score.js?v=11"></script>
+  <script src="js/lock-config.js?v=11"></script>
+  <script src="js/lock.js?v=11"></script>
 </body>
 </html>

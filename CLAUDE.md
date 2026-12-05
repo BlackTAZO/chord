@@ -14,7 +14,7 @@ GitHub Pages로 배포: https://blacktazo.github.io/chord/ (저장소 BlackTAZO/
 - `js/app.js` — Chord Viewer 로직 (선택기, 칩, 카드, 줌/간단 모드, 스케일 포지션, URL 동기화)
 - `js/audio.js` — 코드 소리 재생
 - `js/strum.js` — Strum: 음원 업로드 코드 분석(FFT+크로마+Viterbi), 속도/구간 반복, YouTube·Spotify 임베드 + 코드 직접 입력
-- `js/score.js`, `js/pdf.js` — 타브 악보: 우쿨렐레 타브 악보 편집(High-G/Low-G/바리톤, 칸별 프렛 숫자 직접 수정, 스트로크·주법·셈여림 표시, 이름 없는 다이어그램, 재생, 페이지 추가), A4 SVG 미리보기, PDF 내보내기 (`#scoreMain`, localStorage 자동 저장, 편집 잠금을 풀어야 화면 사용 가능)
+- `js/score.js`, `js/pdf.js` — 타브 악보: 우쿨렐레 타브 악보 편집(편집창은 코드·숫자·주법·마디 탭, High-G/Low-G/바리톤, 칸별 프렛 숫자 직접 수정, 스트로크·주법·셈여림 표시, 이름 없는 다이어그램, 재생, 페이지 추가), A4 SVG 미리보기, PDF 내보내기 (`#scoreMain`, localStorage 자동 저장, 편집 잠금을 풀어야 화면 사용 가능)
 - `js/importer.js`, `js/presets.js`, `js/extras.js` — 악보 가져오기, 진행 프리셋, 프로젝트 저장
 - `js/lock.js`, `js/lock-config.js`, `tools/set-password.js` — 편집 도구 비밀번호 잠금 (해시만 저장)
 
