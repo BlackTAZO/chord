@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>코드 뷰어 - Chord Viewer</title>
-  <link rel="stylesheet" href="css/style.css?v=4">
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body class="locked">
   <header class="app-header">
@@ -12,6 +12,7 @@
       <div class="brand-row">
         <h1><button id="navViewer" class="brand active" type="button">Chord Viewer</button></h1>
         <button id="navStrum" class="brand brand-strum" type="button"><span class="brand-ico" aria-hidden="true">🎸</span> Strum</button>
+        <button id="navScore" class="brand brand-score" type="button"><span class="brand-ico" aria-hidden="true">📝</span> 타브 악보</button>
       </div>
       <div class="header-actions">
         <button id="projectBtn" class="pill-btn admin-only">📁 프로젝트</button>
@@ -183,6 +184,69 @@
     </section>
   </main>
 
+  <main class="wrap" id="scoreMain" hidden>
+    <section class="panel locked-only sc-locked">
+      <p>타브 악보는 잠금을 해제해야 사용할 수 있습니다.</p>
+      <button id="scUnlock" type="button" class="btn btn-primary">🔒 잠금해제</button>
+    </section>
+
+    <section class="panel admin-only">
+      <div class="title-row">
+        <input id="scTitle" type="text" placeholder="곡 제목" autocomplete="off">
+        <button id="scPdf" type="button" class="btn btn-primary">📄 PDF 내보내기</button>
+      </div>
+      <div class="sc-row">
+        <label class="bass-select">튜닝 <select id="scTuning"></select></label>
+        <label class="bass-select">시작 마디 <input id="scStartNo" type="number" min="1" max="9999" inputmode="numeric"></label>
+        <label class="check"><input type="checkbox" id="scDiagrams"> 다이어그램</label>
+        <label class="check"><input type="checkbox" id="scRhythm"> 리듬</label>
+      </div>
+      <div class="sc-row">
+        <button id="scNew" type="button" class="tiny-btn">새 악보</button>
+        <button id="scSample" type="button" class="tiny-btn">샘플 불러오기</button>
+        <button id="scSave" type="button" class="tiny-btn">파일로 저장</button>
+        <label class="tiny-btn">파일 열기<input type="file" id="scOpen" accept=".json,application/json" hidden></label>
+        <button id="scZoom" type="button" class="tiny-btn">🔍 크게 보기</button>
+      </div>
+    </section>
+
+    <div id="scorePages" class="score-pages admin-only"></div>
+
+    <section class="panel sc-editor admin-only">
+      <div class="sc-row sc-nav">
+        <button id="scPrev" type="button" class="v-nav" aria-label="이전 마디">‹</button>
+        <b id="scMeasureNo"></b>
+        <button id="scNext" type="button" class="v-nav" aria-label="다음 마디">›</button>
+        <input id="scText" type="text" placeholder="예: Bb C / F C Dm F" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="scUndo" type="button" class="tiny-btn">↶ 되돌리기</button>
+      </div>
+      <div id="scTextMsg" class="status err"></div>
+      <div id="scRoots" class="sc-pick"></div>
+      <div id="scQuals" class="sc-pick"></div>
+      <div class="sc-row"><b id="scChordName"></b><span class="muted">운지를 누르면 선택한 마디에 들어갑니다</span></div>
+      <div id="scForms" class="sc-forms"></div>
+      <div class="sc-row">
+        <button id="scRest" type="button" class="tiny-btn">쉼표 -</button>
+        <button id="scAgain" type="button" class="tiny-btn">한 번 더 /</button>
+        <button id="scHold" type="button" class="tiny-btn">길게 .</button>
+        <button id="scBack" type="button" class="tiny-btn">⌫ 마지막 지우기</button>
+      </div>
+      <details class="sc-more">
+        <summary>마디 설정 · 추가 · 삭제</summary>
+        <div class="sc-row">
+          <label class="bass-select">구간 <input id="scSection" type="text" maxlength="8" placeholder="A, D…"></label>
+          <label class="bass-select">괄호 <select id="scVolta"><option value="">없음</option><option>1.</option><option>2.</option><option>3.</option></select></label>
+          <label class="check"><input type="checkbox" id="scRepeatStart"> 도돌이 시작</label>
+          <label class="check"><input type="checkbox" id="scRepeatEnd"> 도돌이 끝</label>
+        </div>
+        <div class="sc-row">
+          <button id="scAddMeasure" type="button" class="btn btn-ghost">＋ 뒤에 마디 추가</button>
+          <button id="scDelMeasure" type="button" class="btn btn-danger">마디 삭제</button>
+        </div>
+      </details>
+    </section>
+  </main>
+
   <button id="fabTop" class="fab" title="위로 올라가기">↑</button>
   <div id="toast" class="toast"></div>
 
@@ -255,15 +319,17 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/vexflow@3.0.9/releases/vexflow-min.js"></script>
-  <script src="js/theory.js?v=3"></script>
-  <script src="js/audio.js?v=3"></script>
-  <script src="js/render.js?v=3"></script>
-  <script src="js/importer.js?v=3"></script>
-  <script src="js/presets.js?v=3"></script>
-  <script src="js/app.js?v=3"></script>
-  <script src="js/extras.js?v=3"></script>
-  <script src="js/strum.js?v=3"></script>
-  <script src="js/lock-config.js?v=3"></script>
-  <script src="js/lock.js?v=3"></script>
+  <script src="js/theory.js?v=5"></script>
+  <script src="js/audio.js?v=5"></script>
+  <script src="js/render.js?v=5"></script>
+  <script src="js/importer.js?v=5"></script>
+  <script src="js/presets.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
+  <script src="js/extras.js?v=5"></script>
+  <script src="js/strum.js?v=5"></script>
+  <script src="js/pdf.js?v=5"></script>
+  <script src="js/score.js?v=5"></script>
+  <script src="js/lock-config.js?v=5"></script>
+  <script src="js/lock.js?v=5"></script>
 </body>
 </html>

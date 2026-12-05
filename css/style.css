@@ -280,3 +280,49 @@ body.strum-mode #viewerMain { display: none; }
 /* 모바일: 빠르게 연속으로 눌러도 더블탭 확대가 되지 않도록 */
 html, body, button, label, select, input { touch-action: manipulation; }
 .zoom-ctl button, .v-nav, .btn, .pill-btn { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+/* 타브 악보 */
+body:not(.locked) .locked-only { display: none; }
+.sc-locked { text-align: center; padding: 32px 16px; color: var(--sub); }
+.brand-score { color: #059669; opacity: .55; }
+.brand-score.active { opacity: 1; }
+body.score-mode .header-actions, body.score-mode #viewerMain { display: none; }
+#scoreMain[hidden] { display: none; }
+.sc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.sc-row input[type=number] { width: 72px; font: inherit; font-size: 14px; border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 8px; }
+#scSection { width: 72px; }
+label.tiny-btn { cursor: pointer; }
+.score-pages { overflow-x: auto; margin-bottom: 12px; }
+.score-page { margin-bottom: 12px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.score-page svg { display: block; width: 100%; height: auto; }
+.score-page [data-m] { cursor: pointer; }
+.score-pages.big .score-page { width: 794px; }
+.sc-editor { position: sticky; bottom: 0; z-index: 20; max-height: 52vh; overflow-y: auto; overscroll-behavior: contain; border: 2px solid #a7f3d0; padding: 10px; box-shadow: 0 -4px 14px rgba(0,0,0,.12); }
+.sc-nav { margin-top: 0; flex-wrap: nowrap; }
+.sc-nav input { flex: 1; min-width: 0; }
+.sc-nav b, .sc-nav .tiny-btn { white-space: nowrap; }
+.sc-nav .v-nav { flex-shrink: 0; }
+.sc-pick { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 8px; }
+.sc-pick button { min-width: 0; padding: 5px 0; font-size: 13px; border: 1px solid #d1d5db; background: #fff; border-radius: 7px; color: #374151; }
+.sc-pick button.active { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+.sc-forms { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 2px; }
+.sc-form { flex: 0 0 92px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.sc-form:hover { border-color: var(--blue); background: var(--blue-l); }
+.sc-form svg { display: block; width: 100%; height: auto; }
+.sc-more { margin-top: 8px; font-size: 13px; color: var(--sub); }
+.sc-more summary { cursor: pointer; }
+body.score-mode .fab { display: none !important; }
+@media (max-width: 560px) {
+  .brand { font-size: 17px; }
+  .brand-ico { font-size: 15px; }
+  .sc-pick { grid-template-columns: repeat(6, 1fr); gap: 3px; margin-top: 6px; }
+  .sc-pick button { padding: 2px 0; }
+  .sc-editor .v-nav { width: 28px; height: 28px; }
+  .sc-editor .sc-row { margin-top: 5px; }
+  .sc-editor .sc-nav { margin-top: 0; }
+  .sc-form { flex-basis: 70px; }
+  .sc-nav { flex-wrap: wrap; }
+  .sc-nav input { order: 5; flex-basis: 100%; }
+  .sc-nav .tiny-btn { margin-left: auto; }
+  #scoreMain input, #scoreMain select { font-size: 16px; }
+}

@@ -7,13 +7,14 @@ GitHub Pages로 배포: https://blacktazo.github.io/chord/ (저장소 BlackTAZO/
 `index.html`을 열거나 `python3 -m http.server`. (YouTube/Spotify 임베드는 https 배포 주소에서 테스트)
 
 ## 구조
-- `index.html` — 모든 화면 마크업. 헤더에서 Chord Viewer ↔ Strum 전환 (`#viewerMain` / `#strumMain`)
+- `index.html` — 모든 화면 마크업. 헤더에서 Chord Viewer / Strum / 타브 악보 전환 (`#viewerMain` / `#strumMain` / `#scoreMain`, 전환 코드는 `js/strum.js`)
 - `css/style.css` — 전체 스타일 (모바일 우선, 560px 이하 별도 규칙)
 - `js/theory.js` — 코드 파싱, 구성음, 운지법 탐색 (`window.Theory`)
 - `js/render.js` — 다이어그램/타브/피아노/오선보(VexFlow)/스케일 SVG (`window.Render`)
 - `js/app.js` — Chord Viewer 로직 (선택기, 칩, 카드, 줌/간단 모드, 스케일 포지션, URL 동기화)
 - `js/audio.js` — 코드 소리 재생
 - `js/strum.js` — Strum: 음원 업로드 코드 분석(FFT+크로마+Viterbi), 속도/구간 반복, YouTube·Spotify 임베드 + 코드 직접 입력
+- `js/score.js`, `js/pdf.js` — 타브 악보: 우쿨렐레 타브 악보 편집(High-G/Low-G/바리톤), A4 SVG 미리보기, PDF 내보내기 (`#scoreMain`, localStorage 자동 저장, 편집 잠금을 풀어야 화면 사용 가능)
 - `js/importer.js`, `js/presets.js`, `js/extras.js` — 악보 가져오기, 진행 프리셋, 프로젝트 저장
 - `js/lock.js`, `js/lock-config.js`, `tools/set-password.js` — 편집 도구 비밀번호 잠금 (해시만 저장)
 

@@ -285,19 +285,24 @@
       curIdx = -2; update();
     });
 
-    // 화면 전환
-    const show = (strum) => {
+    // 화면 전환: viewer / strum / score
+    const show = (view) => {
+      const strum = view === 'strum', score = view === 'score';
       document.body.classList.toggle('strum-mode', strum);
+      document.body.classList.toggle('score-mode', score);
       $('strumMain').hidden = !strum;
+      $('scoreMain').hidden = !score;
       $('navStrum').classList.toggle('active', strum);
-      $('navViewer').classList.toggle('active', !strum);
-      if (strum) { try { history.replaceState(null, '', location.pathname + location.search + '#strum'); } catch (e) {} }
-      else { a.pause(); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+      $('navScore').classList.toggle('active', score);
+      $('navViewer').classList.toggle('active', view === 'viewer');
+      if (!strum) a.pause();
+      try { history.replaceState(null, '', location.pathname + location.search + (view === 'viewer' ? '' : '#' + view)); } catch (e) {}
       window.scrollTo(0, 0);
     };
-    $('navStrum').addEventListener('click', () => show(true));
-    $('navViewer').addEventListener('click', () => show(false));
-    if (location.hash === '#strum') show(true);
+    $('navStrum').addEventListener('click', () => show('strum'));
+    $('navScore').addEventListener('click', () => show('score'));
+    $('navViewer').addEventListener('click', () => show('viewer'));
+    if (location.hash === '#strum' || location.hash === '#score') show(location.hash.slice(1));
   }
   window.Strum = { analyze };
   if (document.getElementById('strumMain')) init();
