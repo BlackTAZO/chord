@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>코드 뷰어 - Chord Viewer</title>
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body class="locked">
   <header class="app-header">
@@ -223,14 +223,14 @@
         <button id="scPrev" type="button" class="v-nav" aria-label="이전 마디">‹</button>
         <b id="scMeasureNo"></b>
         <button id="scNext" type="button" class="v-nav" aria-label="다음 마디">›</button>
-        <button id="scPlay" type="button" class="btn btn-play">▶ 재생</button>
-        <button id="scPlayHere" type="button" class="btn btn-ghost">여기부터</button>
-        <button id="scUndo" type="button" class="tiny-btn" aria-label="되돌리기" title="되돌리기">↶</button>
+        <button id="scPlay" type="button" class="sc-ico sc-ico-play" aria-label="처음부터 재생" title="처음부터 재생">▶</button>
+        <button id="scPlayHere" type="button" class="sc-ico sc-ico-wide" aria-label="선택 마디부터 재생" title="선택 마디부터 재생">여기▶</button>
+        <button id="scNum" type="button" class="sc-ico" aria-label="빈 다이어그램 추가" title="빈 다이어그램 추가">＋▦</button>
+        <button id="scBack" type="button" class="sc-ico" aria-label="마지막 칸 지우기" title="마지막 칸 지우기 (Backspace)">⌫</button>
+        <button id="scUndo" type="button" class="sc-ico" aria-label="되돌리기" title="되돌리기">↶</button>
       </div>
       <div class="sc-row">
-        <div id="scSlots" class="sc-slots"></div>
-        <button id="scNum" type="button" class="tiny-btn">＋ 빈 다이어그램</button>
-        <button id="scBack" type="button" class="tiny-btn" aria-label="마지막 칸 지우기">⌫</button>
+        <div id="scSlots" class="sc-slots sc-slotbar"></div>
       </div>
       <div id="scTextMsg" class="status err"></div>
       <div class="sc-tabs" role="tablist">
@@ -363,17 +363,17 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/vexflow@3.0.9/releases/vexflow-min.js"></script>
-  <script src="js/theory.js?v=13"></script>
-  <script src="js/audio.js?v=13"></script>
-  <script src="js/render.js?v=13"></script>
-  <script src="js/importer.js?v=13"></script>
-  <script src="js/presets.js?v=13"></script>
-  <script src="js/app.js?v=13"></script>
-  <script src="js/extras.js?v=13"></script>
-  <script src="js/strum.js?v=13"></script>
-  <script src="js/pdf.js?v=13"></script>
-  <script src="js/score.js?v=13"></script>
-  <script src="js/lock-config.js?v=13"></script>
-  <script src="js/lock.js?v=13"></script>
+  <script src="js/theory.js?v=14"></script>
+  <script src="js/audio.js?v=14"></script>
+  <script src="js/render.js?v=14"></script>
+  <script src="js/importer.js?v=14"></script>
+  <script src="js/presets.js?v=14"></script>
+  <script src="js/app.js?v=14"></script>
+  <script src="js/extras.js?v=14"></script>
+  <script src="js/strum.js?v=14"></script>
+  <script src="js/pdf.js?v=14"></script>
+  <script src="js/score.js?v=14"></script>
+  <script src="js/lock-config.js?v=14"></script>
+  <script src="js/lock.js?v=14"></script>
 </body>
 </html>

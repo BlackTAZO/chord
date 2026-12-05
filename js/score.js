@@ -497,8 +497,8 @@
       b.classList.toggle('active', !!it && it.marks.includes(b.dataset.mark));
     });
     const editable = !!it && it.type !== 'rest';
-    $('scFrets').hidden = !editable;
-    document.querySelector('.sc-hint').textContent = editable ? '줄마다 프렛 번호를 넣으세요. 비운 줄은 치지 않습니다.' : '위에서 칸을 고르거나 "＋ 빈 다이어그램"을 누르세요.';
+    $('scFrets').style.visibility = editable ? '' : 'hidden'; // 자리는 남겨 편집창 높이를 유지
+    document.querySelector('.sc-hint').textContent = editable ? '줄마다 프렛 번호를 넣으세요. 비운 줄은 치지 않습니다.' : '위에서 칸을 고르거나 ＋▦ 를 누르세요.';
     document.querySelectorAll('#scFrets input').forEach((el) => {
       const s = +el.dataset.string;
       el.previousElementSibling.textContent = TUNINGS[score.tuning].strings[s];
@@ -541,13 +541,13 @@
   function stop() {
     if (timer === null) return;
     clearTimeout(timer); timer = null; mark(null);
-    $('scPlay').textContent = '▶ 재생'; $('scPlayHere').hidden = false;
+    $('scPlay').textContent = '▶'; $('scPlayHere').disabled = false;
   }
   function play(from) {
     const { events, length } = timeline(score, from);
     if (!events.some((e) => e.midis.length)) { toast('재생할 코드가 없습니다'); return; }
     root.ChordAudio.init(); // 버튼을 누른 순간에 소리를 켜야 모바일에서 들린다
-    $('scPlay').textContent = '■ 정지'; $('scPlayHere').hidden = true;
+    $('scPlay').textContent = '■'; $('scPlayHere').disabled = true;
     const began = performance.now() + 60;
     let n = 0;
     const step = () => {
@@ -626,7 +626,28 @@
   $('scRest').addEventListener('click', () => append('-'));
   $('scAgain').addEventListener('click', () => append('/'));
   $('scHold').addEventListener('click', () => append('.'));
-  $('scBack').addEventListener('click', () => change(() => { const m = current(); m.text = m.text.trim().split(/\s+/).slice(0, -1).join(' '); }));
+  /* 마지막 칸부터 지운다. 빈 마디에서 더 지우면 앞 마디로 옮겨 간다 */
+  function erase() {
+    if (!current().text.trim()) {
+      if (sel > 0) select(sel - 1, Math.max(0, parseMeasure(score.measures[sel - 1].text, score.tuning).items.length - 1));
+      return;
+    }
+    change(() => {
+      const m = current();
+      m.text = m.text.trim().split(/\s+/).slice(0, -1).join(' ');
+      slot = Math.max(0, parseMeasure(m.text, score.tuning).items.length - 1);
+    });
+  }
+  $('scBack').addEventListener('click', erase);
+  /* Backspace 단축키: 타브 악보 화면에서, 글자를 입력 중이 아닐 때만 */
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Backspace' || e.metaKey || e.ctrlKey || e.altKey) return;
+    const body = document.body.classList;
+    if (!body.contains('score-mode') || body.contains('locked') || document.querySelector('.modal-overlay:not([hidden])')) return;
+    if (e.target.closest && e.target.closest('input:not([type=checkbox]), textarea, select, [contenteditable]')) return;
+    e.preventDefault();
+    erase();
+  });
   $('scUndo').addEventListener('click', () => { if (!history.length) return; stop(); score = JSON.parse(history.pop()); save(); refresh(); });
 
   /* 글자 입력: 한 번의 편집(포커스)당 되돌리기 한 단계 */
