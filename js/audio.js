@@ -54,13 +54,15 @@
   }
 
   /* mode: 'strum' | 'arp' — 반환값: 소리가 끝나는 대략의 시간(ms) */
-  function playChord(midis, inst, mode) {
+  /* opts(선택): gap 줄 사이 간격(초), dur 길이(초), vel 세기 배율 */
+  function playChord(midis, inst, mode, opts) {
+    const o = opts || {};
     if (!midis || !midis.length) return 0;
     init();
     const t0 = ac.currentTime + 0.03;
-    const gap = mode === 'arp' ? 0.2 : (inst === 'piano' ? 0.012 : 0.045);
-    const dur = inst === 'piano' ? 2.4 : (inst === 'ukulele' ? 1.3 : 2.0);
-    const vel = Math.min(0.4, 1.0 / Math.sqrt(midis.length));
+    const gap = o.gap != null ? o.gap : mode === 'arp' ? 0.2 : (inst === 'piano' ? 0.012 : 0.045);
+    const dur = o.dur != null ? o.dur : inst === 'piano' ? 2.4 : (inst === 'ukulele' ? 1.3 : 2.0);
+    const vel = Math.min(0.4, 1.0 / Math.sqrt(midis.length)) * (o.vel || 1);
     midis.forEach((m, i) => note(m, t0 + i * gap, dur, inst, vel));
     return (gap * midis.length + dur) * 1000;
   }

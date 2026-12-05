@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>코드 뷰어 - Chord Viewer</title>
-  <link rel="stylesheet" href="css/style.css?v=8">
+  <link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body class="locked">
   <header class="app-header">
@@ -218,6 +218,11 @@
     </div>
 
     <section class="panel sc-editor admin-only">
+      <div class="sc-play">
+        <button id="scPlay" type="button" class="btn btn-play">▶ 처음부터</button>
+        <button id="scPlayHere" type="button" class="btn btn-ghost">▶ 선택 마디부터</button>
+        <label class="bass-select">빠르기 <input id="scBpm" type="number" min="40" max="240" inputmode="numeric"></label>
+      </div>
       <div class="sc-row sc-nav">
         <button id="scPrev" type="button" class="v-nav" aria-label="이전 마디">‹</button>
         <b id="scMeasureNo"></b>
@@ -257,6 +262,10 @@
       <div id="scRoots" class="sc-pick"></div>
       <div id="scQuals" class="sc-pick"></div>
       <div class="sc-row"><b id="scChordName"></b><span class="muted">운지를 누르면 선택한 마디에 들어갑니다</span></div>
+      <div class="sc-row">
+        <label class="check"><input type="checkbox" id="scNoName"> 코드 이름 없이 넣기</label>
+        <button id="scBlankDiagram" type="button" class="tiny-btn">＋ 빈 다이어그램</button>
+      </div>
       <div id="scForms" class="sc-forms"></div>
       <div class="sc-row">
         <button id="scRest" type="button" class="tiny-btn">쉼표 -</button>
@@ -352,17 +361,17 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/vexflow@3.0.9/releases/vexflow-min.js"></script>
-  <script src="js/theory.js?v=7"></script>
-  <script src="js/audio.js?v=7"></script>
-  <script src="js/render.js?v=7"></script>
-  <script src="js/importer.js?v=7"></script>
-  <script src="js/presets.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
-  <script src="js/extras.js?v=7"></script>
-  <script src="js/strum.js?v=7"></script>
-  <script src="js/pdf.js?v=7"></script>
-  <script src="js/score.js?v=7"></script>
-  <script src="js/lock-config.js?v=7"></script>
-  <script src="js/lock.js?v=7"></script>
+  <script src="js/theory.js?v=9"></script>
+  <script src="js/audio.js?v=9"></script>
+  <script src="js/render.js?v=9"></script>
+  <script src="js/importer.js?v=9"></script>
+  <script src="js/presets.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
+  <script src="js/extras.js?v=9"></script>
+  <script src="js/strum.js?v=9"></script>
+  <script src="js/pdf.js?v=9"></script>
+  <script src="js/score.js?v=9"></script>
+  <script src="js/lock-config.js?v=9"></script>
+  <script src="js/lock.js?v=9"></script>
 </body>
 </html>

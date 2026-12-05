@@ -29,7 +29,7 @@
 
   /* ---------- 데이터 ---------- */
   const measure = (text, extra) => Object.assign({ text: text || '', section: '', volta: '', repeatStart: false, repeatEnd: false, pageBreak: false, dyn: '', hairpin: '', nav: '', memo: '' }, extra);
-  const blank = () => ({ v: 2, title: '새 악보', tuning: 'high', startNo: 1, diagrams: true, rhythm: true, measures: Array.from({ length: 8 }, () => measure()) });
+  const blank = () => ({ v: 2, title: '새 악보', tuning: 'high', bpm: 90, startNo: 1, diagrams: true, rhythm: true, measures: Array.from({ length: 8 }, () => measure()) });
   /* 샘플: ROLLING JOURNEY (오선 악보 원본의 29~45마디를 우쿨렐레 타브로 옮기고 1마디부터 번호를 매김) */
   function sample() {
     const four = ['F', 'Bb C', 'F', 'Bb C'];
@@ -40,8 +40,10 @@
       ...four.map((t, i) => measure(t, i ? {} : { volta: '2.' })),
       measure('F - F .'),
     ];
-    return { v: 2, title: 'ROLLING JOURNEY', tuning: 'high', startNo: 1, diagrams: true, rhythm: true, measures: m };
+    return { v: 2, title: 'ROLLING JOURNEY', tuning: 'high', bpm: 90, startNo: 1, diagrams: true, rhythm: true, measures: m };
   }
+
+  const clampBpm = (v) => Math.max(40, Math.min(240, parseInt(v, 10) || 90));
 
   /* 저장 파일/저장소에서 읽은 값 정리 */
   function clean(d) {
@@ -53,6 +55,7 @@
       title: String(d.title || '').slice(0, 80),
       tuning: Object.prototype.hasOwnProperty.call(TUNINGS, d.tuning) ? d.tuning : 'high',
       startNo: oldSample ? 1 : Math.max(1, Math.min(9999, parseInt(d.startNo, 10) || 1)),
+      bpm: clampBpm(d.bpm),
       diagrams: d.diagrams !== false,
       rhythm: d.rhythm !== false,
       measures: d.measures.slice(0, 400).map((m) => measure(String((m && m.text) || '').slice(0, 400), {
@@ -65,7 +68,7 @@
   }
 
   /* ---------- 마디 해석 ----------
-     한 칸 = 토큰 하나. 코드 이름(Am, Bb@3211) / "@x0x3" 숫자만(다이어그램 없음, x는 빈 줄) / "/" 같은 코드 한 번 더 / "-" 쉼표 / "." 앞 칸 늘이기 */
+     한 칸 = 토큰 하나. 코드 이름(Am, Bb@3211) / "@x0x3" 숫자만(다이어그램 없음, x는 빈 줄) / "_@0003" 이름 없는 다이어그램 / "/" 같은 코드 한 번 더 / "-" 쉼표 / "." 앞 칸 늘이기 */
   const cache = new Map();
   function defaultFrets(chord, tuning) {
     const k = tuning + ':' + chord.name;
@@ -96,6 +99,11 @@
       const [name, form] = tok.split('@');
       if (!name && form && strToFrets(form)) {
         last = { type: 'num', name: '', frets: strToFrets(form), len: 1, at, marks };
+        items.push(last);
+        return;
+      }
+      if (name === '_' && form && strToFrets(form)) {
+        last = { type: 'chord', name: '', frets: strToFrets(form), len: 1, at, marks };
         items.push(last);
         return;
       }
@@ -151,6 +159,63 @@
     }).join(' ');
   }
 
+  /* ---------- 재생 순서와 소리 ---------- */
+  /* 도돌이표와 1.·2. 괄호를 따라간 마디 번호 목록 (D.C./D.S./Coda 는 따라가지 않는다) */
+  function playOrder(measures, from) {
+    const order = [], repeated = new Set();
+    let i = from || 0, back = 0, pass = (measures[i] && parseInt(measures[i].volta, 10)) || 1;
+    while (i < measures.length && order.length < 2000) {
+      const m = measures[i];
+      if (m.repeatStart && back !== i) { back = i; pass = 1; }
+      const volta = parseInt(m.volta, 10);
+      if (volta && volta !== pass) {
+        const j = measures.findIndex((x, k) => k > i && parseInt(x.volta, 10) === pass);
+        if (j > i) { i = j; continue; }
+      }
+      order.push(i);
+      if (m.repeatEnd && !repeated.has(i)) { repeated.add(i); pass++; i = back; continue; }
+      i++;
+    }
+    return order;
+  }
+
+  const LOUD = { pp: 0.35, p: 0.5, mp: 0.7, mf: 0.9, f: 1.15, ff: 1.35 };
+  /* 연주할 일정: [{ t, m, s, midis, opts }] (t: 초). s 가 -1 이면 빈 마디 */
+  function timeline(score, from) {
+    const bar = 240 / clampBpm(score.bpm); // 4/4 한 마디 길이
+    const open = TUNINGS[score.tuning].midi;
+    const order = playOrder(score.measures, from);
+    // 시작 마디 앞에서 정한 셈여림을 이어받는다
+    let loud = 1;
+    score.measures.slice(0, from || 0).forEach((m) => { if (m.dyn) loud = LOUD[m.dyn]; });
+    const events = [];
+    let t = 0, tied = false;
+    order.forEach((i) => {
+      const m = score.measures[i];
+      if (m.dyn) loud = LOUD[m.dyn];
+      const { items, total } = parseMeasure(m.text, score.tuning);
+      if (!items.length) { events.push({ t, m: i, s: -1, midis: [] }); t += bar; return; }
+      items.forEach((it, s) => {
+        const secs = (it.len / total) * bar;
+        const has = (k) => it.marks.includes(k);
+        let midis = [];
+        if (it.type !== 'rest' && it.frets && !tied) {
+          it.frets.forEach((f, n) => { if (f >= 0) midis.push(open[n] + f + (has('harm') ? 12 : 0)); });
+          if (has('u')) midis.reverse();
+        }
+        const opts = { dur: Math.max(0.35, Math.min(secs * 1.2, 2)), gap: 0.025, vel: loud * (has('ac') ? 1.4 : 1) };
+        if (has('ar')) opts.gap = Math.min(0.11, secs / 5);
+        if (has('pm')) opts.dur = 0.3;
+        if (has('st')) opts.dur = 0.15;
+        if (has('x')) { opts.dur = 0.07; opts.gap = 0.006; }
+        events.push({ t, m: i, s, midis, opts });
+        tied = has('tie');
+        t += secs;
+      });
+    });
+    return { events, length: t };
+  }
+
   /* ---------- 그리기 ---------- */
   const PW = 794, PH = 1123, MX = 36, CLEF = 30, PER_LINE = 4, SP = 13;
   const INK = '#111827';
@@ -171,7 +236,9 @@
     for (let r = 0; r < 4; r++) s += line(left, r * sp, left + w, r * sp, 0.8);
     for (let c = 0; c <= cols; c++) s += line(left + c * fw, 0, left + c * fw, 3 * sp, c === 0 && start === 1 ? 2.6 : 0.8);
     if (start > 1) s += text(left + fw / 2, -6, start, 9, 'text-anchor="middle"');
+    const empty = frets.every((f) => f < 0); // 아직 숫자를 넣지 않은 빈 다이어그램
     frets.forEach((f, i) => {
+      if (empty) return;
       const cy = (3 - i) * sp;
       if (f === 0) s += `<circle cx="${left - 6}" cy="${cy}" r="2.6" fill="none" stroke="${INK}" stroke-width="0.9"/>`;
       else if (f < 0) s += text(left - 6, cy + 3, '×', 10, 'text-anchor="middle"');
@@ -332,7 +399,7 @@
           // 스트로크만 반복하는 "/" 칸은 숫자를 다시 쓰지 않는다
           const strumOnly = it.type === 'again' && it.marks.some((k) => k === 'd' || k === 'u' || k === 'x');
           if (it.frets && !strumOnly) it.frets.forEach((f, s) => {
-            if (f < 0 && it.type !== 'chord' && !it.name) return; // 숫자 칸의 빈 줄
+            if (f < 0 && !it.name) return; // 이름 없는 칸의 빈 줄
             const ty = top + (3 - s) * SP, label = f < 0 ? 'x' : String(f);
             body += `<rect x="${cx - label.length * 3.5 - 1}" y="${ty - 6}" width="${label.length * 7 + 2}" height="12" fill="${i === sel ? '#e3edfd' : '#fff'}"/>` +
               text(cx, ty + 4, label, 11.5, 'text-anchor="middle" font-weight="600"');
@@ -356,7 +423,7 @@
     });
   }
 
-  const api = { TUNINGS, sample, blank, clean, parseMeasure, setFrets, toggleMark, applyPattern, render, fretsToStr };
+  const api = { TUNINGS, sample, blank, clean, parseMeasure, setFrets, toggleMark, applyPattern, playOrder, timeline, render, fretsToStr };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.Score = api;
 
@@ -376,7 +443,7 @@
   const toast = (msg) => root.AppAPI && root.AppAPI.toast(msg);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(score)); } catch (e) { /* 저장 불가 환경 */ } };
   const remember = () => { history.push(JSON.stringify(score)); if (history.length > 50) history.shift(); };
-  const change = (fn) => { remember(); fn(); save(); refresh(); };
+  const change = (fn) => { stop(); remember(); fn(); save(); refresh(); };
   const current = () => score.measures[sel];
 
   function drawPages() {
@@ -386,10 +453,11 @@
   }
   function drawForms() {
     const chord = T.parseChord(rootName + quality);
+    const noName = $('scNoName').checked;
     $('scChordName').textContent = chord ? chord.name : '';
     const list = chord ? T.findVoicings(chord, TUNINGS[score.tuning].key, 8) : [];
     $('scForms').innerHTML = list.length ? list.map((v, i) =>
-      `<button type="button" class="sc-form" data-form="${i ? fretsToStr(v.frets) : ''}" aria-label="${esc(chord.name)} 운지 ${i + 1} 넣기"><svg viewBox="-36 -18 72 66" font-family="sans-serif">${diagram(0, 0, v.frets, chord.name, 62)}</svg></button>`).join('')
+      `<button type="button" class="sc-form" data-form="${i ? fretsToStr(v.frets) : ''}" data-frets="${fretsToStr(v.frets)}" aria-label="${esc(chord.name)} 운지 ${i + 1} 넣기"><svg viewBox="-36 -18 72 66" font-family="sans-serif">${diagram(0, 0, v.frets, noName ? '' : chord.name, 62)}</svg></button>`).join('')
       : '<span class="muted">운지법이 없습니다</span>';
   }
   function drawEditor() {
@@ -410,7 +478,7 @@
     const { items } = parseMeasure(current().text, score.tuning);
     const label = { rest: '쉼표', again: '/', num: '숫자' };
     $('scSlots').innerHTML = items.map((it, n) =>
-      `<button type="button" data-slot="${n}" class="${n === slot ? 'active' : ''}">${esc(it.type === 'chord' ? it.name : label[it.type])}</button>`).join('');
+      `<button type="button" data-slot="${n}" class="${n === slot ? 'active' : ''}">${esc(it.type === 'chord' ? it.name || '다이어그램' : label[it.type])}</button>`).join('');
     const it = items[slot];
     document.querySelectorAll('#scMarks [data-mark]').forEach((b) => {
       b.disabled = !it;
@@ -428,6 +496,7 @@
   function drawSettings() {
     if (document.activeElement !== $('scTitle')) $('scTitle').value = score.title;
     $('scTuning').value = score.tuning; $('scStartNo').value = score.startNo;
+    if (document.activeElement !== $('scBpm')) $('scBpm').value = score.bpm;
     $('scDiagrams').checked = score.diagrams; $('scRhythm').checked = score.rhythm;
   }
   function refresh() {
@@ -442,6 +511,42 @@
     if (tok !== '.') slot = parseMeasure(m.text, score.tuning).items.length - 1;
   });
   function replaceScore(next) { change(() => { score = next; sel = 0; slot = 0; }); }
+
+  /* ---------- 재생 ---------- */
+  let timer = null;
+  const mark = (ev) => {
+    document.querySelectorAll('#scorePages .playing').forEach((r) => { r.classList.remove('playing'); });
+    if (!ev) return;
+    const r = document.querySelector(ev.s < 0 ? `#scorePages [data-m="${ev.m}"]` : `#scorePages [data-m="${ev.m}"][data-s="${ev.s}"]`);
+    if (!r) return;
+    r.classList.add('playing');
+    // 아래 편집창에 가려지지 않게 화면을 옮긴다
+    const box = r.getBoundingClientRect();
+    const limit = Math.min(root.innerHeight, document.querySelector('.sc-editor').getBoundingClientRect().top);
+    if (box.top < 0 || box.bottom > limit) root.scrollBy({ top: box.top - Math.max(8, (limit - box.height) / 2), behavior: 'smooth' });
+  };
+  function stop() {
+    if (timer === null) return;
+    clearTimeout(timer); timer = null; mark(null);
+    $('scPlay').textContent = '▶ 처음부터'; $('scPlayHere').hidden = false;
+  }
+  function play(from) {
+    const { events, length } = timeline(score, from);
+    if (!events.some((e) => e.midis.length)) { toast('재생할 코드가 없습니다'); return; }
+    root.ChordAudio.init(); // 버튼을 누른 순간에 소리를 켜야 모바일에서 들린다
+    $('scPlay').textContent = '■ 정지'; $('scPlayHere').hidden = true;
+    const began = performance.now() + 60;
+    let n = 0;
+    const step = () => {
+      if (n >= events.length) { stop(); return; }
+      const e = events[n++];
+      if (e.midis.length) root.ChordAudio.playChord(e.midis, 'ukulele', 'strum', e.opts);
+      mark(e);
+      const next = n < events.length ? events[n].t : length;
+      timer = setTimeout(step, Math.max(0, began + next * 1000 - performance.now()));
+    };
+    timer = setTimeout(step, 60);
+  }
 
   /* ---------- PDF ---------- */
   function rasterize(svg, scale) {
@@ -495,7 +600,12 @@
   $('scQuals').addEventListener('click', (e) => { const b = e.target.closest('[data-qual]'); if (b) { quality = b.dataset.qual; markPicker(); drawForms(); } });
   $('scForms').addEventListener('click', (e) => {
     const b = e.target.closest('[data-form]'); if (!b) return;
-    append(rootName + quality + (b.dataset.form ? '@' + b.dataset.form : ''));
+    append($('scNoName').checked ? '_@' + b.dataset.frets : rootName + quality + (b.dataset.form ? '@' + b.dataset.form : ''));
+  });
+  $('scNoName').addEventListener('change', drawForms);
+  $('scBlankDiagram').addEventListener('click', () => {
+    if (!score.diagrams) toast('위의 "다이어그램"을 켜야 보입니다');
+    append('_@xxxx');
   });
   $('scorePages').addEventListener('click', (e) => { const r = e.target.closest('[data-m]'); if (r) select(+r.dataset.m, +r.dataset.s || 0); });
 
@@ -508,13 +618,13 @@
   $('scAgain').addEventListener('click', () => append('/'));
   $('scHold').addEventListener('click', () => append('.'));
   $('scBack').addEventListener('click', () => change(() => { const m = current(); m.text = m.text.trim().split(/\s+/).slice(0, -1).join(' '); }));
-  $('scUndo').addEventListener('click', () => { if (!history.length) return; score = JSON.parse(history.pop()); save(); refresh(); });
+  $('scUndo').addEventListener('click', () => { if (!history.length) return; stop(); score = JSON.parse(history.pop()); save(); refresh(); });
 
   /* 글자 입력: 한 번의 편집(포커스)당 되돌리기 한 단계 */
   const typing = (id, apply) => {
     let fresh = true;
     $(id).addEventListener('focus', () => { fresh = true; });
-    $(id).addEventListener('input', (e) => { if (fresh) { remember(); fresh = false; } apply(e.target.value); save(); drawPages(); drawEditor(); });
+    $(id).addEventListener('input', (e) => { stop(); if (fresh) { remember(); fresh = false; } apply(e.target.value); save(); drawPages(); drawEditor(); });
   };
   typing('scText', (v) => { current().text = v; });
   typing('scTitle', (v) => { score.title = v; });
@@ -536,7 +646,7 @@
     const wasBari = score.tuning === 'bari';
     score.tuning = e.target.value;
     // 줄 구성이 다른 튜닝으로 바꾸면 직접 고른 운지는 기본 운지로 되돌린다
-    if (wasBari !== (score.tuning === 'bari')) score.measures.forEach((m) => { m.text = m.text.replace(/([^\s,|!])@[^\s,|!]+/g, '$1'); });
+    if (wasBari !== (score.tuning === 'bari')) score.measures.forEach((m) => { m.text = m.text.replace(/([^\s,|!_])@[^\s,|!]+/g, '$1'); });
   }));
   $('scStartNo').addEventListener('change', (e) => change(() => { score.startNo = Math.max(1, parseInt(e.target.value, 10) || 1); }));
   $('scDiagrams').addEventListener('change', (e) => change(() => { score.diagrams = e.target.checked; }));
@@ -558,6 +668,11 @@
     $('scZoom').textContent = big ? '🔍 화면 맞춤' : '🔍 크게 보기';
   });
   $('scPdf').addEventListener('click', exportPdf);
+  $('scPlay').addEventListener('click', () => (timer === null ? play(0) : stop()));
+  $('scPlayHere').addEventListener('click', () => play(sel));
+  $('scBpm').addEventListener('change', (e) => { change(() => { score.bpm = clampBpm(e.target.value); }); e.target.value = score.bpm; });
+  ['navViewer', 'navStrum'].forEach((id) => $(id).addEventListener('click', stop));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 
   /* 숫자 직접 수정: 선택한 칸의 타브 숫자와 다이어그램이 함께 바뀐다 */
   $('scSlots').addEventListener('click', (e) => { const b = e.target.closest('[data-slot]'); if (b) select(sel, +b.dataset.slot); });
@@ -570,6 +685,7 @@
       el.value = digits === '' ? '' : String(Math.min(24, +digits));
       const it = parseMeasure(current().text, score.tuning).items[slot];
       if (!it) return;
+      stop();
       const frets = (it.frets || [-1, -1, -1, -1]).slice();
       frets[+el.dataset.string] = el.value === '' ? -1 : +el.value;
       if (fresh) { remember(); fresh = false; }
