@@ -309,6 +309,37 @@
     return out;
   }
 
+  /* 마디별 폭과, 악보 전체에서 똑같이 쓸 다이어그램 폭.
+     칸이 촘촘한 마디는 넓게 잡고, 그래도 좁으면 모든 다이어그램을 함께 줄인다 */
+  function layout(score) {
+    let size = 62; // 다이어그램 원래 폭
+    const rows = lines(score).map((ln) => {
+      const cells = ln.map(({ m, i }) => {
+        const { items, total } = parseMeasure(m.text, score.tuning);
+        const spans = []; // 다이어그램 하나가 다음 다이어그램 전까지 차지하는 칸 수
+        items.forEach((it) => {
+          if (it.type === 'chord' || it.type === 'num') spans.push(it.len); else if (spans.length) spans[spans.length - 1] += it.len;
+        });
+        const pad = { left: m.repeatStart ? 16 : 4, right: m.repeatEnd || i === score.measures.length - 1 ? 14 : 4 };
+        const weight = Math.max(2, total / 2, spans.length ? total / Math.min(...spans) : 0);
+        return { m, i, total, spans, pad, weight };
+      });
+      const sum = cells.reduce((a, c) => a + c.weight, 0);
+      let x = MX + CLEF;
+      cells.forEach((c) => {
+        c.x = x;
+        c.w = ((PW - MX * 2 - CLEF) * c.weight) / sum;
+        x += c.w;
+        if (c.spans.length) {
+          const unit = (c.w - c.pad.left - c.pad.right) / Math.max(c.total, 2);
+          size = Math.min(size, unit * Math.min(...c.spans) - 2);
+        }
+      });
+      return cells;
+    });
+    return { rows, size: Math.max(24, size) };
+  }
+
   /* → 페이지별 SVG 문자열 배열. sel, slot: 선택한 마디와 칸(미리보기 전용) */
   function render(score, sel, slot) {
     const tun = TUNINGS[score.tuning];
@@ -316,7 +347,8 @@
     const firstTop = 96, otherTop = 46, bottom = PH - 40;
     const pages = [];
     let body = '', y = firstTop;
-    lines(score).forEach((ln) => {
+    const { rows, size } = layout(score);
+    rows.forEach((ln) => {
       // 줄마다 표시가 있는 만큼만 높이를 늘린다
       const all = ln.map(({ m }) => parseMeasure(m.text, score.tuning).items);
       const marked = all.flat();
@@ -330,15 +362,14 @@
       const lineH = head + diag + tech + staff + below + under + dyn + 14;
       if ((y + lineH > bottom || ln[0].m.pageBreak) && body) { pages.push(body); body = ''; y = otherTop; }
       const top = y + head + diag + tech; // 타브 첫 줄
-      const x0 = MX + CLEF, mw = (PW - MX * 2 - CLEF) / ln.length;
       for (let r = 0; r < 4; r++) body += line(MX, top + r * SP, PW - MX, top + r * SP, 0.8);
       body += line(MX, top, MX, top + staff, 1);
       ['T', 'A', 'B'].forEach((c, k) => { body += text(MX + 17, top + 9 + k * 14, c, 13, 'text-anchor="middle" font-weight="700"'); });
       tun.strings.slice().reverse().forEach((n, r) => { body += text(MX - 6, top + r * SP + 3, n, 8, 'text-anchor="end"'); });
       body += text(MX, top - 7, score.startNo + ln[0].i, 10, 'font-style="italic"');
 
-      ln.forEach(({ m, i }, col) => {
-        const x = x0 + col * mw, end = x + mw;
+      ln.forEach(({ m, i, x, w: mw, pad }) => {
+        const end = x + mw;
         if (i === sel) body += `<rect x="${x}" y="${y}" width="${mw}" height="${lineH - 8}" rx="6" fill="#3b82f6" fill-opacity="0.12" stroke="#3b82f6"/>`;
         // 구간 표시와 괄호 번호
         let hx = x + 4;
@@ -369,16 +400,10 @@
 
         // 내용
         const { items, total } = parseMeasure(m.text, score.tuning);
-        const inner = x + (m.repeatStart ? 16 : 4), iw = end - inner - (m.repeatEnd || final ? 14 : 4);
+        const inner = x + pad.left, iw = mw - pad.left - pad.right;
         // 한 마디에 코드 하나면 두 칸 폭을 써서 앞쪽에 놓는다
         const unit = iw / Math.max(total, 2);
         let at = 0;
-        // 다이어그램 크기는 마디 안에서 가장 좁은 코드에 맞춘다
-        const spans = [];
-        items.forEach((it) => {
-          if (it.type === 'chord' || it.type === 'num') spans.push(it.len); else if (spans.length) spans[spans.length - 1] += it.len;
-        });
-        const narrow = unit * (items.length === 1 ? 1 : Math.min(...spans, total)) - 2;
         let hits = '';
         items.forEach((it, n) => {
           const cx = inner + unit * at + Math.min(unit, 60) / 2;
@@ -392,7 +417,7 @@
           body += techMarks(it.marks, cx, nextX, top, incoming) + underMarks(it.marks, cx, top + staff + below - 2);
           if (it.type === 'rest') { body += restMark(cx, top + 8); return; }
           if (it.type === 'chord' || it.type === 'num') {
-            if (score.diagrams && it.frets) body += diagram(left + Math.min(narrow + 2, 60) / 2, y + head + 12, it.frets, it.name, narrow, it.type === 'num');
+            if (score.diagrams && it.frets) body += diagram(Math.max(cx, left + size / 2), y + head + 12, it.frets, it.name, size, it.type === 'num');
             else body += text(cx, y + head + diag - 10, it.name, 14, 'text-anchor="middle" font-weight="700"');
           }
           if (it.marks.includes('ar')) body += path(`M${cx - 11} ${top - 4} q-4 4 0 8 t0 8 t0 8 t0 8 t0 8 t0 7`);
