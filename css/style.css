@@ -309,6 +309,16 @@ label.tiny-btn { cursor: pointer; }
 .sc-form { flex: 0 0 92px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .sc-form:hover { border-color: var(--blue); background: var(--blue-l); }
 .sc-form svg { display: block; width: 100%; height: auto; }
+.sc-pagebtns { justify-content: center; margin: 0 0 12px; }
+.sc-slots { display: flex; flex-wrap: wrap; gap: 4px; }
+.sc-slots button { padding: 3px 10px; font-size: 13px; border: 1px solid #d1d5db; background: #fff; border-radius: 7px; color: #374151; }
+.sc-slots button.active { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+.sc-frets[hidden] { display: none; }
+.sc-frets label { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; }
+.sc-frets input[type=text] { width: 44px; padding: 4px 0; text-align: center; }
+.sc-marks { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; }
+.sc-marks .row-label { width: 52px; align-self: center; }
+.sc-slots button:disabled { opacity: .4; }
 .sc-more { margin-top: 8px; font-size: 13px; color: var(--sub); }
 .sc-more summary { cursor: pointer; }
 body.score-mode .fab { display: none !important; }

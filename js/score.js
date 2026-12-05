@@ -10,10 +10,27 @@
   };
   Object.values(TUNINGS).forEach((t) => { T.TUNINGS[t.key] = t.midi; });
 
+  /* ---------- 표시 기호 ---------- */
+  /* 칸에 붙는 표시: 토큰 뒤에 !코드 (예: C!d!ac). [코드, 버튼 이름] */
+  const MARK_GROUPS = [
+    ['스트로크', [['d', '↓ 다운'], ['u', '↑ 업'], ['x', '✕ 뮤트(촙)'], ['pm', 'P.M. 팜뮤트'], ['ar', '아르페지오']]],
+    ['주법', [['h', 'H 해머링'], ['po', 'P 풀링'], ['sl', 'S 슬라이드'], ['tie', '타이'], ['b', '벤딩'], ['vib', '비브라토'], ['harm', '하모닉스'], ['trem', '트레몰로']]],
+    ['강조', [['ac', '> 악센트'], ['st', '· 스타카토'], ['fer', '페르마타']]],
+    ['손가락', [['T', 'T 엄지'], ['I', 'I 검지'], ['M', 'M 중지'], ['A', 'A 약지']]],
+  ];
+  const MARKS = MARK_GROUPS.flatMap((g) => g[1].map((m) => m[0]));
+  const EXCLUSIVE = [['d', 'u'], ['h', 'po', 'sl', 'tie']]; // 함께 쓸 수 없는 표시
+  const TECH = ['pm', 'h', 'po', 'sl', 'tie', 'b', 'vib', 'harm', 'trem', 'ac', 'st', 'fer']; // 타브 위에 그리는 표시
+  const UNDER = ['d', 'u', 'x', 'T', 'I', 'M', 'A']; // 타브 아래에 그리는 표시
+  const DYNAMICS = ['pp', 'p', 'mp', 'mf', 'f', 'ff'];
+  const NAVS = ['Segno', 'To Coda', 'Coda', 'D.C.', 'D.S.', 'D.C. al Fine', 'D.S. al Coda', 'Fine'];
+  /* 4/4 한 마디를 8분음표 8칸으로: d 다운, u 업, x 뮤트, . 앞 칸 늘이기 */
+  const PATTERNS = [['4비트 다운 ↓ ↓ ↓ ↓', 'd.d.d.d.'], ['8비트 ↓↑↓↑↓↑↓↑', 'dudududu'], ['아일랜드 ↓ ↓↑ ↑↓↑', 'd.du.udu'], ['촙 ↓ ✕ ↓ ✕', 'd.x.d.x.']];
+
   /* ---------- 데이터 ---------- */
-  const measure = (text, extra) => Object.assign({ text: text || '', section: '', volta: '', repeatStart: false, repeatEnd: false }, extra);
-  const blank = () => ({ title: '새 악보', tuning: 'high', startNo: 1, diagrams: true, rhythm: true, measures: Array.from({ length: 8 }, () => measure()) });
-  /* 샘플: ROLLING JOURNEY 29~45마디 (오선 악보 → 우쿨렐레 타브) */
+  const measure = (text, extra) => Object.assign({ text: text || '', section: '', volta: '', repeatStart: false, repeatEnd: false, pageBreak: false, dyn: '', hairpin: '', nav: '', memo: '' }, extra);
+  const blank = () => ({ v: 2, title: '새 악보', tuning: 'high', startNo: 1, diagrams: true, rhythm: true, measures: Array.from({ length: 8 }, () => measure()) });
+  /* 샘플: ROLLING JOURNEY (오선 악보 원본의 29~45마디를 우쿨렐레 타브로 옮기고 1마디부터 번호를 매김) */
   function sample() {
     const four = ['F', 'Bb C', 'F', 'Bb C'];
     const m = [
@@ -23,27 +40,32 @@
       ...four.map((t, i) => measure(t, i ? {} : { volta: '2.' })),
       measure('F - F .'),
     ];
-    return { title: 'ROLLING JOURNEY', tuning: 'high', startNo: 29, diagrams: true, rhythm: true, measures: m };
+    return { v: 2, title: 'ROLLING JOURNEY', tuning: 'high', startNo: 1, diagrams: true, rhythm: true, measures: m };
   }
 
   /* 저장 파일/저장소에서 읽은 값 정리 */
   function clean(d) {
     if (!d || !Array.isArray(d.measures)) return null;
+    // 예전 샘플(29마디 시작)이 저장돼 있으면 1마디부터로 바꾼다
+    const oldSample = !d.v && d.title === 'ROLLING JOURNEY' && +d.startNo === 29;
     return {
+      v: 2,
       title: String(d.title || '').slice(0, 80),
       tuning: Object.prototype.hasOwnProperty.call(TUNINGS, d.tuning) ? d.tuning : 'high',
-      startNo: Math.max(1, Math.min(9999, parseInt(d.startNo, 10) || 1)),
+      startNo: oldSample ? 1 : Math.max(1, Math.min(9999, parseInt(d.startNo, 10) || 1)),
       diagrams: d.diagrams !== false,
       rhythm: d.rhythm !== false,
-      measures: d.measures.slice(0, 400).map((m) => measure(String((m && m.text) || '').slice(0, 120), {
+      measures: d.measures.slice(0, 400).map((m) => measure(String((m && m.text) || '').slice(0, 400), {
         section: String((m && m.section) || '').slice(0, 8), volta: String((m && m.volta) || '').slice(0, 8),
-        repeatStart: !!(m && m.repeatStart), repeatEnd: !!(m && m.repeatEnd),
+        repeatStart: !!(m && m.repeatStart), repeatEnd: !!(m && m.repeatEnd), pageBreak: !!(m && m.pageBreak),
+        dyn: DYNAMICS.includes(m && m.dyn) ? m.dyn : '', hairpin: ['<', '>'].includes(m && m.hairpin) ? m.hairpin : '',
+        nav: NAVS.includes(m && m.nav) ? m.nav : '', memo: String((m && m.memo) || '').slice(0, 40),
       })),
     };
   }
 
   /* ---------- 마디 해석 ----------
-     한 칸 = 토큰 하나. 코드 이름(Am, Bb@3211) / "/" 같은 코드 한 번 더 / "-" 쉼표 / "." 앞 칸 늘이기 */
+     한 칸 = 토큰 하나. 코드 이름(Am, Bb@3211) / "@x0x3" 숫자만(다이어그램 없음, x는 빈 줄) / "/" 같은 코드 한 번 더 / "-" 쉼표 / "." 앞 칸 늘이기 */
   const cache = new Map();
   function defaultFrets(chord, tuning) {
     const k = tuning + ':' + chord.name;
@@ -60,21 +82,73 @@
     return a.map((x) => (/x/i.test(x) ? -1 : +x));
   }
 
+  const tokens = (text) => String(text).trim().split(/[\s,|]+/).filter(Boolean);
   function parseMeasure(text, tuning) {
-    const slots = String(text).trim().split(/[\s,|]+/).filter(Boolean);
+    const slots = tokens(text);
     const items = [], bad = [];
     let last = null;
-    slots.forEach((tok) => {
+    slots.forEach((raw, at) => {
+      const [tok, ...extra] = raw.split('!');
+      const marks = extra.filter((x) => MARKS.includes(x));
       if (tok === '.') { if (items.length) items[items.length - 1].len++; return; }
-      if (tok === '-') { items.push({ type: 'rest', len: 1 }); return; }
-      if (tok === '/') { items.push(last ? { type: 'again', name: last.name, frets: last.frets, len: 1 } : { type: 'again', name: '', frets: null, len: 1 }); return; }
+      if (tok === '-') { items.push({ type: 'rest', len: 1, at, marks }); return; }
+      if (tok === '/') { items.push({ type: 'again', name: last ? last.name : '', frets: last ? last.frets : null, len: 1, at, marks }); return; }
       const [name, form] = tok.split('@');
+      if (!name && form && strToFrets(form)) {
+        last = { type: 'num', name: '', frets: strToFrets(form), len: 1, at, marks };
+        items.push(last);
+        return;
+      }
       const chord = T.parseChord(name);
-      if (!chord) { bad.push(tok); return; }
-      last = { type: 'chord', name: chord.name, frets: (form && strToFrets(form)) || defaultFrets(chord, tuning), len: 1 };
+      if (!chord) { bad.push(raw); return; }
+      last = { type: 'chord', name: chord.name, frets: (form && strToFrets(form)) || defaultFrets(chord, tuning), len: 1, at, marks };
       items.push(last);
     });
     return { items, bad, total: items.reduce((s, i) => s + i.len, 0) };
+  }
+
+  /* 마디의 at번째 칸 숫자를 바꾼 글자열. 코드 칸은 이름을 유지한다 */
+  function setFrets(text, at, frets) {
+    const list = tokens(text);
+    if (list[at] === undefined) return text;
+    const [tok, ...marks] = list[at].split('!');
+    const name = tok === '/' || tok === '-' || tok === '.' ? '' : tok.split('@')[0];
+    list[at] = [name + '@' + fretsToStr(frets), ...marks].join('!');
+    return list.join(' ');
+  }
+
+  /* 마디의 at번째 칸 표시를 켜고 끈다 */
+  function toggleMark(text, at, mark) {
+    const list = tokens(text);
+    if (list[at] === undefined) return text;
+    const [tok, ...marks] = list[at].split('!');
+    let next = marks.filter((x) => x !== mark);
+    if (next.length === marks.length) {
+      const rivals = EXCLUSIVE.find((g) => g.includes(mark)) || [];
+      next = next.filter((x) => !rivals.includes(x)).concat(mark);
+    }
+    list[at] = [tok, ...next].join('!');
+    return list.join(' ');
+  }
+
+  /* 마디의 코드는 유지하고 8칸 스트로크 패턴을 채운다 */
+  function applyPattern(text, pattern, tuning) {
+    const { items, total } = parseMeasure(text, tuning);
+    const list = tokens(text);
+    const chords = [];
+    let t = 0;
+    items.forEach((it) => {
+      if (it.type === 'chord' || it.type === 'num') chords.push({ from: (t / total) * 8, tok: list[it.at].split('!')[0] });
+      t += it.len;
+    });
+    if (!chords.length || chords.length > 4) return null;
+    const starts = chords.map((c) => Math.round(c.from));
+    return pattern.split('').map((p, i) => {
+      const n = starts.indexOf(i);
+      if (n >= 0) return chords[n].tok + '!' + (p === 'u' ? 'u' : p === 'x' ? 'd!x' : 'd');
+      if (p === '.') return '.';
+      return '/!' + (p === 'x' ? 'd!x' : p);
+    }).join(' ');
   }
 
   /* ---------- 그리기 ---------- */
@@ -109,6 +183,45 @@
 
   const restMark = (x, y) => `<path d="M${x - 3} ${y} L${x + 4} ${y + 8} L${x - 1} ${y + 14} L${x + 4} ${y + 20} C${x - 4} ${y + 17} ${x - 5} ${y + 22} ${x} ${y + 26}" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
 
+  const path = (d, w, extra) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w || 1.2}" ${extra || ''}/>`;
+  const small = (x, y, s, size) => text(x, y, s, size || 9, 'text-anchor="middle" font-weight="700"');
+
+  /* 타브 위 표시. cx: 칸 위치, next: 다음 칸 위치(이음줄 끝), top: 타브 첫 줄 */
+  function techMarks(marks, cx, next, top, incoming) {
+    const has = (k) => marks.includes(k);
+    const mid = (cx + next) / 2;
+    let s = '';
+    let y = top - (incoming ? 18 : 8); // 아래에서 위로 쌓는다 (앞 칸 이음줄이 있으면 그 위에서)
+    const link = has('h') ? 'H' : has('po') ? 'P' : has('sl') ? 'S' : has('tie') ? '' : null;
+    if (link !== null) {
+      s += has('sl') ? path(`M${cx + 7} ${y + 2} L${next - 7} ${y - 5}`) : path(`M${cx + 3} ${y + 2} Q${mid} ${y - 8} ${next - 3} ${y + 2}`);
+      if (link) s += small(mid, y - 6, link, 8);
+      y -= 14;
+    }
+    if (has('st')) { s += `<circle cx="${cx}" cy="${y}" r="1.8" fill="${INK}"/>`; y -= 7; }
+    if (has('ac')) { s += path(`M${cx - 5} ${y - 6} L${cx + 5} ${y - 3} L${cx - 5} ${y}`, 1.4); y -= 10; }
+    if (has('trem')) { s += path(`M${cx - 6} ${y - 4} l12 -3 M${cx - 6} ${y} l12 -3 M${cx - 6} ${y + 4} l12 -3`, 1.5); y -= 13; }
+    if (has('vib')) { s += path(`M${cx - 8} ${y - 2} q2 -5 4 0 t4 0 t4 0 t4 0`); y -= 9; }
+    if (has('b')) { s += path(`M${cx - 4} ${y} q8 0 8 -9 M${cx + 1} ${y - 6} l3 -4 l3 4`); y -= 13; }
+    if (has('harm')) { s += small(cx, y, 'Harm.', 8); y -= 10; }
+    if (has('pm')) { s += small(cx, y, 'P.M.', 8); y -= 10; }
+    if (has('fer')) s += path(`M${cx - 8} ${y} q8 -14 16 0`, 1.4) + `<circle cx="${cx}" cy="${y - 2}" r="1.6" fill="${INK}"/>`;
+    return s;
+  }
+  /* 타브 아래 표시: 스트로크 화살표, 뮤트, 손가락 */
+  function underMarks(marks, cx, y) {
+    const has = (k) => marks.includes(k);
+    let s = '';
+    if (has('d')) s += path(`M${cx} ${y} v12 M${cx - 3.5} ${y + 8} L${cx} ${y + 13} L${cx + 3.5} ${y + 8}`, 1.6);
+    if (has('u')) s += path(`M${cx} ${y + 13} v-12 M${cx - 3.5} ${y + 5} L${cx} ${y} L${cx + 3.5} ${y + 5}`, 1.6);
+    if (has('d') || has('u')) y += 17;
+    if (has('x')) { s += path(`M${cx - 4} ${y} l8 8 M${cx + 4} ${y} l-8 8`, 1.8); y += 11; }
+    const fingers = ['T', 'I', 'M', 'A'].filter(has).join('');
+    if (fingers) s += small(cx, y + 8, fingers, 9);
+    return s;
+  }
+  const underHeight = (marks) => (marks.includes('d') || marks.includes('u') ? 17 : 0) + (marks.includes('x') ? 11 : 0) + (/[TIMA]/.test(marks.join('')) ? 11 : 0);
+
   /* 리듬 표기 (슬래시 음표). beats: 4/4 기준 길이 */
   function rhythmMark(x, y, beats) {
     const open = beats >= 2;
@@ -124,22 +237,32 @@
     score.measures.forEach((m, i) => {
       const cur = out[out.length - 1];
       // 새 구간·괄호 번호는 줄이 중간이어도 그대로 이어서 표시한다 (4마디씩 고정)
-      if (!cur || cur.length >= PER_LINE) out.push([{ m, i }]); else cur.push({ m, i });
+      if (!cur || cur.length >= PER_LINE || m.pageBreak) out.push([{ m, i }]); else cur.push({ m, i });
     });
     return out;
   }
 
-  /* → 페이지별 SVG 문자열 배열. sel: 선택한 마디 번호(미리보기 전용) */
-  function render(score, sel) {
+  /* → 페이지별 SVG 문자열 배열. sel, slot: 선택한 마디와 칸(미리보기 전용) */
+  function render(score, sel, slot) {
     const tun = TUNINGS[score.tuning];
     const head = 28, diag = score.diagrams ? 66 : 24, staff = SP * 3, below = score.rhythm ? 38 : 16;
-    const lineH = head + diag + staff + below + 14;
     const firstTop = 96, otherTop = 46, bottom = PH - 40;
     const pages = [];
     let body = '', y = firstTop;
     lines(score).forEach((ln) => {
-      if (y + lineH > bottom && body) { pages.push(body); body = ''; y = otherTop; }
-      const top = y + head + diag; // 타브 첫 줄
+      // 줄마다 표시가 있는 만큼만 높이를 늘린다
+      const all = ln.map(({ m }) => parseMeasure(m.text, score.tuning).items);
+      const marked = all.flat();
+      let tech = 0;
+      marked.forEach((it) => {
+        const n = it.marks.filter((k) => TECH.includes(k)).length;
+        if (n) tech = Math.max(tech, 16 + n * 12);
+      });
+      const under = Math.max(0, ...marked.map((it) => underHeight(it.marks)));
+      const dyn = ln.some(({ m }) => m.dyn || m.hairpin) ? 18 : 0;
+      const lineH = head + diag + tech + staff + below + under + dyn + 14;
+      if ((y + lineH > bottom || ln[0].m.pageBreak) && body) { pages.push(body); body = ''; y = otherTop; }
+      const top = y + head + diag + tech; // 타브 첫 줄
       const x0 = MX + CLEF, mw = (PW - MX * 2 - CLEF) / ln.length;
       for (let r = 0; r < 4; r++) body += line(MX, top + r * SP, PW - MX, top + r * SP, 0.8);
       body += line(MX, top, MX, top + staff, 1);
@@ -159,6 +282,16 @@
           hx += bw + 8;
         }
         if (m.volta) body += `<path d="M${hx} ${y + 22} V${y + 4} H${end - 6}" fill="none" stroke="${INK}" stroke-width="1.1"/>` + text(hx + 5, y + 18, m.volta, 12, 'font-weight="700"');
+        // 지시어(D.C., Coda 등)와 메모
+        const note = [m.memo, m.nav].filter(Boolean).join('  ');
+        if (note) body += text(end - 6, y + (m.volta ? 38 : 18), note, 11, 'text-anchor="end" font-style="italic" font-weight="700"');
+        // 셈여림과 크레셴도
+        const dy = top + staff + below + under + 4;
+        if (m.dyn) body += text(x + 8, dy + 8, m.dyn, 13, 'font-style="italic" font-weight="800" font-family="Georgia, serif"');
+        if (m.hairpin) {
+          const a = x + (m.dyn ? 32 : 8), b = end - 8;
+          body += m.hairpin === '<' ? path(`M${b} ${dy - 1} L${a} ${dy + 4} L${b} ${dy + 9}`) : path(`M${a} ${dy - 1} L${b} ${dy + 4} L${a} ${dy + 9}`);
+        }
         // 마디선과 도돌이표
         const dots = (dx) => `<circle cx="${dx}" cy="${top + SP}" r="2.4" fill="${INK}"/><circle cx="${dx}" cy="${top + SP * 2}" r="2.4" fill="${INK}"/>`;
         if (m.repeatStart) body += line(x + 1.5, top, x + 1.5, top + staff, 3.5) + line(x + 6, top, x + 6, top + staff, 1) + dots(x + 11);
@@ -173,23 +306,40 @@
         // 한 마디에 코드 하나면 두 칸 폭을 써서 앞쪽에 놓는다
         const unit = iw / Math.max(total, 2);
         let at = 0;
+        // 다이어그램 크기는 마디 안에서 가장 좁은 코드에 맞춘다
+        const spans = [];
         items.forEach((it) => {
+          if (it.type === 'chord') spans.push(it.len); else if (spans.length) spans[spans.length - 1] += it.len;
+        });
+        const narrow = unit * (items.length === 1 ? 1 : Math.min(...spans, total)) - 2;
+        let hits = '';
+        items.forEach((it, n) => {
           const cx = inner + unit * at + Math.min(unit, 60) / 2;
           const beats = (it.len / total) * 4;
+          const left = inner + unit * at, wide = unit * it.len;
           at += it.len;
+          hits += `<rect data-m="${i}" data-s="${n}" x="${left}" y="${y + head}" width="${wide}" height="${lineH - head - 8}" fill="transparent"/>`;
+          if (i === sel && n === slot) body += `<rect x="${cx - 11}" y="${top - 8}" width="22" height="${staff + 16}" rx="4" fill="none" stroke="#2563eb" stroke-width="1.5"/>`;
+          const nextX = n < items.length - 1 ? inner + unit * at + Math.min(unit, 60) / 2 : end;
+          const incoming = n > 0 && items[n - 1].marks.some((k) => EXCLUSIVE[1].includes(k));
+          body += techMarks(it.marks, cx, nextX, top, incoming) + underMarks(it.marks, cx, top + staff + below - 2);
           if (it.type === 'rest') { body += restMark(cx, top + 8); return; }
           if (it.type === 'chord') {
-            if (score.diagrams && it.frets) body += diagram(cx, y + head + 12, it.frets, it.name, unit - 2);
-            else body += text(cx, top - 10, it.name, 14, 'text-anchor="middle" font-weight="700"');
+            if (score.diagrams && it.frets) body += diagram(left + Math.min(narrow + 2, 60) / 2, y + head + 12, it.frets, it.name, narrow);
+            else body += text(cx, y + head + diag - 10, it.name, 14, 'text-anchor="middle" font-weight="700"');
           }
-          if (it.frets) it.frets.forEach((f, s) => {
+          if (it.marks.includes('ar')) body += path(`M${cx - 11} ${top - 4} q-4 4 0 8 t0 8 t0 8 t0 8 t0 8 t0 7`);
+          // 스트로크만 반복하는 "/" 칸은 숫자를 다시 쓰지 않는다
+          const strumOnly = it.type === 'again' && it.marks.some((k) => k === 'd' || k === 'u' || k === 'x');
+          if (it.frets && !strumOnly) it.frets.forEach((f, s) => {
+            if (f < 0 && it.type !== 'chord' && !it.name) return; // 숫자 칸의 빈 줄
             const ty = top + (3 - s) * SP, label = f < 0 ? 'x' : String(f);
             body += `<rect x="${cx - label.length * 3.5 - 1}" y="${ty - 6}" width="${label.length * 7 + 2}" height="12" fill="${i === sel ? '#e3edfd' : '#fff'}"/>` +
               text(cx, ty + 4, label, 11.5, 'text-anchor="middle" font-weight="600"');
           });
           if (score.rhythm) body += rhythmMark(cx, top + staff + 11, beats);
         });
-        body += `<rect data-m="${i}" x="${x}" y="${y}" width="${mw}" height="${lineH - 8}" fill="transparent"/>`;
+        body += `<rect data-m="${i}" x="${x}" y="${y}" width="${mw}" height="${lineH - 8}" fill="transparent"/>` + hits;
       });
       y += lineH;
     });
@@ -206,7 +356,7 @@
     });
   }
 
-  const api = { TUNINGS, sample, blank, clean, parseMeasure, render, fretsToStr };
+  const api = { TUNINGS, sample, blank, clean, parseMeasure, setFrets, toggleMark, applyPattern, render, fretsToStr };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.Score = api;
 
@@ -220,7 +370,7 @@
   let score = null;
   try { score = clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { /* 무시 */ }
   if (!score) score = sample();
-  let sel = 0, rootName = 'C', quality = '';
+  let sel = 0, slot = 0, rootName = 'C', quality = '';
   const history = [];
 
   const toast = (msg) => root.AppAPI && root.AppAPI.toast(msg);
@@ -230,7 +380,9 @@
   const current = () => score.measures[sel];
 
   function drawPages() {
-    $('scorePages').innerHTML = render(score, sel).map((s) => `<div class="score-page">${s}</div>`).join('');
+    const pages = render(score, sel, slot);
+    $('scorePages').innerHTML = pages.map((s) => `<div class="score-page">${s}</div>`).join('');
+    $('scDelPage').hidden = pages.length < 2;
   }
   function drawForms() {
     const chord = T.parseChord(rootName + quality);
@@ -249,6 +401,29 @@
     $('scSection').value = m.section; $('scVolta').value = m.volta;
     $('scRepeatStart').checked = m.repeatStart; $('scRepeatEnd').checked = m.repeatEnd;
     $('scUndo').disabled = !history.length;
+    $('scDyn').value = m.dyn; $('scHairpin').value = m.hairpin; $('scNav').value = m.nav;
+    if (document.activeElement !== $('scMemo')) $('scMemo').value = m.memo;
+    drawSlots();
+  }
+  /* 칸 목록과 줄별 숫자 입력 (위에서부터 타브와 같은 순서) */
+  function drawSlots() {
+    const { items } = parseMeasure(current().text, score.tuning);
+    const label = { rest: '쉼표', again: '/', num: '숫자' };
+    $('scSlots').innerHTML = items.map((it, n) =>
+      `<button type="button" data-slot="${n}" class="${n === slot ? 'active' : ''}">${esc(it.type === 'chord' ? it.name : label[it.type])}</button>`).join('');
+    const it = items[slot];
+    document.querySelectorAll('#scMarks [data-mark]').forEach((b) => {
+      b.disabled = !it;
+      b.classList.toggle('active', !!it && it.marks.includes(b.dataset.mark));
+    });
+    const editable = !!it && it.type !== 'rest';
+    $('scFrets').hidden = !editable;
+    document.querySelectorAll('#scFrets input').forEach((el) => {
+      const s = +el.dataset.string;
+      el.previousElementSibling.textContent = TUNINGS[score.tuning].strings[s];
+      const f = editable && it.frets ? it.frets[s] : -1;
+      if (document.activeElement !== el) el.value = f < 0 ? '' : f;
+    });
   }
   function drawSettings() {
     if (document.activeElement !== $('scTitle')) $('scTitle').value = score.title;
@@ -257,11 +432,16 @@
   }
   function refresh() {
     sel = Math.max(0, Math.min(sel, score.measures.length - 1));
+    slot = Math.max(0, Math.min(slot, parseMeasure(current().text, score.tuning).items.length - 1));
     drawSettings(); drawPages(); drawEditor(); drawForms();
   }
-  function select(i) { sel = i; drawPages(); drawEditor(); }
-  const append = (tok) => change(() => { const m = current(); m.text = (m.text + ' ' + tok).trim(); });
-  function replaceScore(next) { change(() => { score = next; sel = 0; }); }
+  function select(i, s) { sel = i; slot = s || 0; drawPages(); drawEditor(); }
+  const append = (tok) => change(() => {
+    const m = current();
+    m.text = (m.text + ' ' + tok).trim();
+    if (tok !== '.') slot = parseMeasure(m.text, score.tuning).items.length - 1;
+  });
+  function replaceScore(next) { change(() => { score = next; sel = 0; slot = 0; }); }
 
   /* ---------- PDF ---------- */
   function rasterize(svg, scale) {
@@ -317,11 +497,11 @@
     const b = e.target.closest('[data-form]'); if (!b) return;
     append(rootName + quality + (b.dataset.form ? '@' + b.dataset.form : ''));
   });
-  $('scorePages').addEventListener('click', (e) => { const r = e.target.closest('[data-m]'); if (r) select(+r.dataset.m); });
+  $('scorePages').addEventListener('click', (e) => { const r = e.target.closest('[data-m]'); if (r) select(+r.dataset.m, +r.dataset.s || 0); });
 
   $('scPrev').addEventListener('click', () => select(Math.max(0, sel - 1)));
   $('scNext').addEventListener('click', () => {
-    if (sel === score.measures.length - 1) change(() => { score.measures.push(measure()); sel++; });
+    if (sel === score.measures.length - 1) change(() => { score.measures.push(measure()); sel++; slot = 0; });
     else select(sel + 1);
   });
   $('scRest').addEventListener('click', () => append('-'));
@@ -343,17 +523,20 @@
   $('scVolta').addEventListener('change', (e) => change(() => { current().volta = e.target.value; }));
   $('scRepeatStart').addEventListener('change', (e) => change(() => { current().repeatStart = e.target.checked; }));
   $('scRepeatEnd').addEventListener('change', (e) => change(() => { current().repeatEnd = e.target.checked; }));
-  $('scAddMeasure').addEventListener('click', () => change(() => { score.measures.splice(sel + 1, 0, measure()); sel++; }));
+  $('scAddMeasure').addEventListener('click', () => change(() => { score.measures.splice(sel + 1, 0, measure()); sel++; slot = 0; }));
   $('scDelMeasure').addEventListener('click', () => {
     if (score.measures.length === 1) { toast('마디가 하나는 있어야 합니다'); return; }
-    change(() => { score.measures.splice(sel, 1); });
+    change(() => {
+      const [gone] = score.measures.splice(sel, 1);
+      if (gone.pageBreak && score.measures[sel]) score.measures[sel].pageBreak = true;
+    });
   });
 
   $('scTuning').addEventListener('change', (e) => change(() => {
     const wasBari = score.tuning === 'bari';
     score.tuning = e.target.value;
     // 줄 구성이 다른 튜닝으로 바꾸면 직접 고른 운지는 기본 운지로 되돌린다
-    if (wasBari !== (score.tuning === 'bari')) score.measures.forEach((m) => { m.text = m.text.replace(/@[^\s,|]+/g, ''); });
+    if (wasBari !== (score.tuning === 'bari')) score.measures.forEach((m) => { m.text = m.text.replace(/([^\s,|!])@[^\s,|!]+/g, '$1'); });
   }));
   $('scStartNo').addEventListener('change', (e) => change(() => { score.startNo = Math.max(1, parseInt(e.target.value, 10) || 1); }));
   $('scDiagrams').addEventListener('change', (e) => change(() => { score.diagrams = e.target.checked; }));
@@ -375,6 +558,69 @@
     $('scZoom').textContent = big ? '🔍 화면 맞춤' : '🔍 크게 보기';
   });
   $('scPdf').addEventListener('click', exportPdf);
+
+  /* 숫자 직접 수정: 선택한 칸의 타브 숫자와 다이어그램이 함께 바뀐다 */
+  $('scSlots').addEventListener('click', (e) => { const b = e.target.closest('[data-slot]'); if (b) select(sel, +b.dataset.slot); });
+  $('scNum').addEventListener('click', () => append('@xxxx'));
+  document.querySelectorAll('#scFrets input').forEach((el) => {
+    let fresh = true;
+    el.addEventListener('focus', () => { fresh = true; el.select(); });
+    el.addEventListener('input', () => {
+      const digits = el.value.replace(/\D/g, '').slice(0, 2);
+      el.value = digits === '' ? '' : String(Math.min(24, +digits));
+      const it = parseMeasure(current().text, score.tuning).items[slot];
+      if (!it) return;
+      const frets = (it.frets || [-1, -1, -1, -1]).slice();
+      frets[+el.dataset.string] = el.value === '' ? -1 : +el.value;
+      if (fresh) { remember(); fresh = false; }
+      current().text = setFrets(current().text, it.at, frets);
+      save(); drawPages(); drawEditor();
+    });
+  });
+
+  /* 칸 표시, 스트로크 패턴, 마디 지시 */
+  const options = (list, none) => `<option value="">${none}</option>` + list.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+  $('scMarks').innerHTML = MARK_GROUPS.map(([title, list]) =>
+    `<div class="sc-slots"><span class="row-label">${title}</span>${list.map(([k, l]) => `<button type="button" data-mark="${k}">${esc(l)}</button>`).join('')}</div>`).join('');
+  $('scPattern').innerHTML = options(PATTERNS.map(([l, v]) => [v, l]), '선택…');
+  $('scDyn').innerHTML = options(DYNAMICS.map((d) => [d, d]), '없음');
+  $('scNav').innerHTML = options(NAVS.map((d) => [d, d]), '없음');
+  $('scMarks').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mark]'); if (!b) return;
+    const it = parseMeasure(current().text, score.tuning).items[slot]; if (!it) return;
+    change(() => { current().text = toggleMark(current().text, it.at, b.dataset.mark); });
+  });
+  $('scPattern').addEventListener('change', (e) => {
+    const pattern = e.target.value; e.target.value = ''; if (!pattern) return;
+    const next = applyPattern(current().text, pattern, score.tuning);
+    if (!next) { toast('코드가 1~4개 있는 마디에 넣을 수 있습니다'); return; }
+    change(() => { current().text = next; slot = 0; });
+  });
+  [['scDyn', 'dyn'], ['scHairpin', 'hairpin'], ['scNav', 'nav']].forEach(([id, key]) => {
+    $(id).addEventListener('change', (e) => change(() => { current()[key] = e.target.value; }));
+  });
+  typing('scMemo', (v) => { current().memo = v; });
+
+  /* 페이지 추가: 빈 마디로 한 쪽을 채운다 */
+  $('scAddPage').addEventListener('click', () => {
+    change(() => {
+      const count = render(score, -1).length;
+      sel = score.measures.length; slot = 0;
+      score.measures.push(measure('', { pageBreak: true }));
+      while (score.measures.length < 400) {
+        score.measures.push(measure());
+        if (render(score, -1).length > count + 1) { score.measures.pop(); break; }
+      }
+    });
+    $('scorePages').lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('scDelPage').addEventListener('click', () => {
+    const pages = render(score, -1);
+    const first = /data-m="(\d+)"/.exec(pages[pages.length - 1]);
+    if (pages.length < 2 || !first) return;
+    if (score.measures.slice(+first[1]).some((m) => m.text.trim()) && !confirm('마지막 페이지에 입력한 내용이 있습니다. 삭제할까요?')) return;
+    change(() => { score.measures.length = +first[1]; });
+  });
   $('scUnlock').addEventListener('click', () => $('lockBtn').click()); // 잠금 확인은 lock.js 가 담당
 
   markPicker();
