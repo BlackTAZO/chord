@@ -292,6 +292,7 @@ body.score-mode .header-actions, body.score-mode #viewerMain { display: none; }
 .sc-row input[type=number] { width: 72px; font: inherit; font-size: 14px; border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 8px; }
 #scSection { width: 72px; }
 label.tiny-btn { cursor: pointer; }
+.score-pages, .sc-editor { overflow-anchor: none; }
 .score-pages { overflow-x: auto; margin-bottom: 12px; }
 .score-page { margin-bottom: 12px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
 .score-page svg { display: block; width: 100%; height: auto; }

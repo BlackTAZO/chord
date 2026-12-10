@@ -461,10 +461,20 @@
 
   function drawPages() {
     const pages = render(score, sel, slot);
-    $('scorePages').innerHTML = pages.map((s) => `<div class="score-page">${s}</div>`).join('');
+    // 다시 그려도 보고 있던 위치가 움직이지 않게 높이와 스크롤을 붙잡아 둔다
+    const box = $('scorePages'), x = root.scrollX, y = root.scrollY, left = box.scrollLeft;
+    box.style.minHeight = box.offsetHeight + 'px';
+    box.innerHTML = pages.map((s) => `<div class="score-page">${s}</div>`).join('');
+    box.style.minHeight = '';
+    box.scrollLeft = left;
+    if (root.scrollX !== x || root.scrollY !== y) root.scrollTo(x, y);
     $('scDelPage').hidden = pages.length < 2;
   }
+  let formsKey = '';
   function drawForms() {
+    const key = [rootName, quality, score.tuning, $('scNoName').checked].join('|');
+    if (key === formsKey) return; // 같은 목록이면 다시 만들지 않는다 (밀어 둔 위치 유지)
+    formsKey = key;
     const chord = T.parseChord(rootName + quality);
     const noName = $('scNoName').checked;
     const list = chord ? T.findVoicings(chord, TUNINGS[score.tuning].key, 8) : [];
@@ -714,7 +724,7 @@
   $('scNum').addEventListener('click', () => {
     append('@xxxx');
     showTab('num');
-    document.querySelector('#scFrets input').focus();
+    document.querySelector('#scFrets input').focus({ preventScroll: true });
   });
   document.querySelectorAll('#scFrets input').forEach((el) => {
     let fresh = true;
