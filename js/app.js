@@ -74,7 +74,7 @@
   function stopSeq() {
     seqId++;
     clearTimeout(seqTimer);
-    document.querySelectorAll('.chip.playing, .custom-chip.playing').forEach((e) => e.classList.remove('playing'));
+    document.querySelectorAll('.custom-chip.playing').forEach((e) => e.classList.remove('playing'));
     if (seqBtn) { seqBtn.classList.remove('playing'); seqBtn.textContent = seqLabel; seqBtn = null; }
   }
   function playSeq(list, btn, markSel) {
@@ -101,42 +101,43 @@
   /* ---------- URL ---------- */
   function syncUrl() {
     const p = new URLSearchParams();
-    if (state.chords.length) p.set('chords', state.chords.join(','));
+    if (state.custom.length) p.set('chords', state.custom.join(','));
     p.set('type', state.type);
     if (state.title) p.set('title', state.title);
     if (state.capo) p.set('capo', state.capo);
     try { history.replaceState(null, '', location.pathname + '?' + p.toString() + location.hash); } catch (e) { /* file:// 등 */ }
   }
 
-  /* ---------- 코드 추가/삭제 ---------- */
-  function addChord(raw, silent) {
+  /* ---------- 코드 추가/삭제 ----------
+     state.custom = 나만의 진행(같은 코드 중복 가능, 순서 = 사용자가 정한 순서)
+     state.chords = 카드 목록(진행에 처음 등장하는 순서, 중복 없음) */
+  function addChord(raw) {
     const ch = T.parseChord(raw);
     if (!ch) { toast(`"${raw}" 코드를 인식할 수 없습니다`); return false; }
-    if (state.chords.includes(ch.name)) { if (!silent) toast(`${ch.name} 은(는) 이미 추가되어 있습니다`); return false; }
-    state.chords.push(ch.name);
-    state.orig.push(ch.name);
+    state.custom.push(ch.name);
+    if (!state.chords.includes(ch.name)) { state.chords.push(ch.name); state.orig.push(ch.name); }
     return true;
+  }
+  function syncChords() {
+    state.chords.forEach((c) => { if (!state.custom.includes(c)) state.custom.push(c); }); // 예전 프로젝트 호환
+    state.chords = [...new Set(state.custom)];
+    state.orig = state.chords.slice();
   }
   function afterChange(flashName) {
     syncUrl();
-    renderChips();
     renderCustom();
     renderCards();
     if (flashName) {
       const card = document.querySelector(`.card[data-chord="${CSS.escape(flashName)}"]`);
-      if (card) {
-        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (card) { // 화면은 이동하지 않고 카드만 잠깐 강조
         card.classList.add('flash');
         setTimeout(() => card.classList.remove('flash'), 1200);
       }
     }
   }
-  function removeChord(name) {
+  function resetAll() {
     stopSeq();
-    state.chords = state.chords.filter((c) => c !== name);
-    state.orig = state.orig.filter((c) => c !== name);
-    state.custom = state.custom.filter((c) => c !== name);
-    afterChange();
+    state.chords = []; state.orig = []; state.custom = [];
   }
 
   /* ---------- 선택기 ---------- */
@@ -172,30 +173,15 @@
     $('previewNotes').innerHTML = h;
   }
 
-  /* ---------- 칩 ---------- */
-  let drag = null;
-  function renderChips() {
-    const has = state.chords.length > 0;
-    $('chordChips').innerHTML = has
-      ? state.chords.map((c, i) => `<span class="chip" draggable="true" data-i="${i}" title="클릭: 소리 듣기 + 나만의 진행에 추가 / 끌어서 순서 변경"><span class="chip-label">${esc(c)}</span><button class="chip-x" data-del="${i}" title="삭제">×</button></span>`).join('')
-      : '<span class="muted" style="margin:0">위에서 코드를 선택해 추가하세요</span>';
-    $('playAllBtn').style.display = has ? '' : 'none';
-    $('clearAllBtn').style.display = has ? '' : 'none';
-    $('customRow').style.display = has ? '' : 'none';
-    const origNow = state.orig.filter((c) => state.chords.includes(c));
-    $('resetOrderBtn').style.display = has && origNow.join() !== state.chords.join() ? '' : 'none';
-    $('emptyState').style.display = has ? 'none' : 'block';
-  }
+  /* ---------- 나만의 진행 ---------- */
   function renderCustom() {
-    const z = $('customZone');
-    if (!state.custom.length) {
-      z.innerHTML = '<span class="drop-hint">코드를 클릭하거나 끌어다 놓아 추가하세요</span>';
-    } else {
-      z.innerHTML = state.custom.map((c, i) =>
-        `${i ? '<span class="arrow">→</span>' : ''}<span class="custom-chip" draggable="true" data-ci="${i}"><span>${esc(c)}</span><button class="chip-x" data-cdel="${i}">×</button></span>`).join('');
-    }
-    $('customPlay').style.display = state.custom.length ? '' : 'none';
-    $('customClear').style.display = state.custom.length ? '' : 'none';
+    const has = state.custom.length > 0;
+    $('customRow').style.display = has ? '' : 'none';
+    $('emptyState').style.display = has ? 'none' : 'block';
+    $('customZone').innerHTML = has
+      ? state.custom.map((c, i) =>
+        `${i ? '<span class="arrow">→</span>' : ''}<span class="custom-chip" data-ci="${i}" title="탭: 소리 듣기 / 꾹 눌러서 순서 변경"><span>${esc(c)}</span><button class="chip-x" data-cdel="${i}" title="삭제">×</button></span>`).join('')
+      : '<span class="drop-hint">위에서 코드를 추가하면 여기에 쌓입니다</span>';
   }
 
   /* ---------- 카드 ---------- */
@@ -348,47 +334,97 @@
     $('voicingModal').hidden = false;
   }
 
-  /* ---------- 드래그 앤 드롭 ---------- */
-  function setupDnd() {
-    const clear = () => document.querySelectorAll('.drag-over').forEach((e) => e.classList.remove('drag-over'));
-    document.addEventListener('dragstart', (e) => {
-      const chip = e.target.closest && e.target.closest('.chip, .custom-chip');
-      if (!chip) return;
-      drag = chip.classList.contains('chip') ? { src: 'main', i: +chip.dataset.i } : { src: 'custom', i: +chip.dataset.ci };
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', 'chord');
+  /* ---------- 꾹 눌러서 순서 변경 (터치·마우스 공통) ---------- */
+  let lastReorderAt = 0;
+  function setupReorder() {
+    const zone = $('customZone');
+    const HOLD_MS = 350, SLOP = 8;
+    let st = null;
+
+    const cleanup = () => {
+      if (!st) return;
+      clearTimeout(st.timer);
+      if (st.ghost) st.ghost.remove();
+      zone.querySelectorAll('.dragging, .drop-before, .drop-after').forEach((e) => e.classList.remove('dragging', 'drop-before', 'drop-after'));
+      zone.classList.remove('reordering');
+      st = null;
+    };
+    const moveGhost = () => {
+      const lift = st.touch ? 34 : 0; // 손가락에 가려지지 않게 살짝 위에 표시
+      st.ghost.style.transform = `translate(${st.x - st.offX}px, ${st.y - st.offY - lift}px)`;
+    };
+    const updateTarget = () => {
+      zone.querySelectorAll('.drop-before, .drop-after').forEach((e) => e.classList.remove('drop-before', 'drop-after'));
+      let best = null, bd = Infinity;
+      zone.querySelectorAll('.custom-chip').forEach((c) => {
+        const r = c.getBoundingClientRect();
+        const dx = st.x < r.left ? r.left - st.x : st.x > r.right ? st.x - r.right : 0;
+        const dy = st.y < r.top ? r.top - st.y : st.y > r.bottom ? st.y - r.bottom : 0;
+        const d = dx + dy * 3; // 같은 줄 우선
+        if (d < bd) { bd = d; best = c; }
+      });
+      if (!best) { st.to = st.from; return; }
+      const r = best.getBoundingClientRect();
+      const after = st.x > r.left + r.width / 2;
+      let to = +best.dataset.ci + (after ? 1 : 0);
+      if (to > st.from) to--;
+      st.to = to;
+      if (to !== st.from) best.classList.add(after ? 'drop-after' : 'drop-before');
+    };
+    const startDrag = () => {
+      if (!st) return;
+      st.active = true;
+      stopSeq();
+      const r = st.chip.getBoundingClientRect();
+      st.offX = st.x0 - r.left; st.offY = st.y0 - r.top;
+      const g = st.chip.cloneNode(true);
+      g.classList.add('drag-ghost');
+      g.querySelectorAll('.chip-x').forEach((x) => x.remove());
+      g.style.width = r.width + 'px';
+      document.body.appendChild(g);
+      st.ghost = g;
+      st.chip.classList.add('dragging');
+      zone.classList.add('reordering');
+      if (navigator.vibrate) navigator.vibrate(15);
+      moveGhost(); updateTarget();
+    };
+
+    zone.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (document.body.classList.contains('locked')) return;
+      const chip = e.target.closest('.custom-chip');
+      if (!chip || e.target.closest('[data-cdel]')) return;
+      cleanup();
+      st = { id: e.pointerId, chip, from: +chip.dataset.ci, to: +chip.dataset.ci, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', active: false };
+      st.timer = setTimeout(startDrag, HOLD_MS);
     });
-    document.addEventListener('dragend', () => { drag = null; clear(); });
-    document.addEventListener('dragover', (e) => {
-      if (!drag) return;
-      const t = e.target.closest('.chip, .custom-chip, #customZone');
-      if (!t) return;
+    document.addEventListener('pointermove', (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      st.x = e.clientX; st.y = e.clientY;
+      if (!st.active) { if (Math.hypot(st.x - st.x0, st.y - st.y0) > SLOP) cleanup(); return; } // 꾹 누르기 전에 움직이면 스크롤/취소
       e.preventDefault();
-      clear();
-      t.classList.add('drag-over');
+      moveGhost(); updateTarget();
     });
-    document.addEventListener('drop', (e) => {
-      if (!drag) return;
-      const t = e.target.closest('.chip, .custom-chip, #customZone');
-      if (!t) return;
-      e.preventDefault();
-      const d = drag; drag = null; clear();
-      const name = d.src === 'main' ? state.chords[d.i] : state.custom[d.i];
-      if (t.classList.contains('chip')) {
-        if (d.src !== 'main') return;
-        const to = +t.dataset.i;
-        const [m] = state.chords.splice(d.i, 1);
-        state.chords.splice(to, 0, m);
-        afterChange();
-      } else {
-        // 나만의 진행 쪽으로
-        let to = state.custom.length;
-        if (t.classList.contains('custom-chip')) to = +t.dataset.ci;
-        if (d.src === 'custom') { state.custom.splice(d.i, 1); if (to > d.i) to--; }
-        state.custom.splice(to, 0, name);
-        renderCustom();
+    // 꾹 누른 뒤에는 화면이 스크롤되지 않게 막는다
+    document.addEventListener('touchmove', (e) => { if (st && st.active) e.preventDefault(); }, { passive: false });
+    document.addEventListener('pointerup', (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      const was = st;
+      if (was.active) {
+        lastReorderAt = Date.now(); // 직후에 발생하는 click(소리 재생) 무시
+        if (was.to !== was.from) {
+          cleanup();
+          const [m] = state.custom.splice(was.from, 1);
+          state.custom.splice(was.to, 0, m);
+          syncChords();
+          afterChange();
+          return;
+        }
       }
+      cleanup();
     });
+    document.addEventListener('pointercancel', (e) => { if (st && e.pointerId === st.id) cleanup(); });
+    zone.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   /* ---------- 이벤트 ---------- */
@@ -419,37 +455,33 @@
     $('directAdd').addEventListener('click', direct);
     $('directInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') direct(); });
 
-    // 칩
-    $('chordChips').addEventListener('click', (e) => {
-      const del = e.target.closest('[data-del]');
-      if (del) { removeChord(state.chords[+del.dataset.del]); return; }
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      const c = state.chords[+chip.dataset.i];
-      playOne(c, 'strum');
-      state.custom.push(c);
-      renderCustom();
-    });
-    $('resetOrderBtn').addEventListener('click', () => {
-      state.chords = state.orig.filter((c) => state.chords.includes(c));
-      afterChange();
-    });
-    $('clearAllBtn').addEventListener('click', () => {
-      stopSeq();
-      state.chords = []; state.orig = []; state.custom = [];
-      afterChange();
-    });
-    $('playAllBtn').addEventListener('click', (e) => playSeq(state.chords.slice(), e.currentTarget, '#chordChips .chip'));
-
     // 나만의 진행
     $('customZone').addEventListener('click', (e) => {
+      if (Date.now() - lastReorderAt < 400) return;
       const del = e.target.closest('[data-cdel]');
-      if (del) { state.custom.splice(+del.dataset.cdel, 1); renderCustom(); return; }
+      if (del) {
+        stopSeq();
+        state.custom.splice(+del.dataset.cdel, 1);
+        syncChords();
+        afterChange();
+        return;
+      }
       const chip = e.target.closest('.custom-chip');
       if (chip) playOne(state.custom[+chip.dataset.ci], 'strum');
     });
     $('customPlay').addEventListener('click', (e) => playSeq(state.custom.slice(), e.currentTarget, '#customZone .custom-chip'));
-    $('customClear').addEventListener('click', () => { stopSeq(); state.custom = []; renderCustom(); });
+    $('customClear').addEventListener('click', () => {
+      if (!confirm('나만의 진행과 코드를 모두 삭제할까요?')) return;
+      resetAll();
+      afterChange();
+    });
+    $('newProjectBtn').addEventListener('click', () => {
+      if (state.chords.length && !confirm('현재 작업을 지우고 새 프로젝트를 시작할까요?\n저장하지 않은 내용은 사라집니다.')) return;
+      resetAll();
+      state.title = ''; state.projectId = null; state.capo = 0; state.vi = {}; state.sp = {};
+      refreshAll();
+      toast('새 프로젝트를 시작했습니다');
+    });
 
     // 표기/카포
     $('typeTabs').addEventListener('click', (e) => {
@@ -538,15 +570,14 @@
     if (TYPES.includes(type)) state.type = type;
     const capo = parseInt(q.get('capo'), 10);
     if (capo >= 0 && capo <= 12) state.capo = capo;
-    (q.get('chords') || '').split(',').map((s) => s.trim()).filter(Boolean).forEach((c) => addChord(c, true));
+    (q.get('chords') || '').split(',').map((s) => s.trim()).filter(Boolean).forEach((c) => addChord(c));
 
     $('songTitle').value = state.title;
     $('songTitle').addEventListener('input', (e) => { state.title = e.target.value; syncUrl(); });
     bind();
-    setupDnd();
+    setupReorder();
     renderPicker();
     renderTabs();
-    renderChips();
     renderCustom();
     renderCards();
   }
@@ -554,8 +585,9 @@
 
   function refreshAll() {
     stopSeq();
+    syncChords();
     $('songTitle').value = state.title;
-    syncUrl(); renderTabs(); renderChips(); renderCustom(); renderCards();
+    syncUrl(); renderTabs(); renderCustom(); renderCards();
   }
   window.AppAPI = { state, addChord, refreshAll, toast, parse: T.parseChord };
 })();
